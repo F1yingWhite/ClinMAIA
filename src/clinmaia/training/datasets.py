@@ -12,27 +12,47 @@ from pathlib import Path
 from typing import Any, cast
 
 from clinmaia.clinical.general_obstetrics import PROFILE
-from clinmaia.constants import CANONICAL_TASK_IDS, TASK_KEYS
+from clinmaia.constants import TASK_KEYS, validate_task_id
 from clinmaia.evaluation.structured_outputs import row_output_schema_version
+from clinmaia.text.config import PROMPT_VERSION as TEXT_PROMPT_VERSION, TASK_INSTRUCTIONS
 from clinmaia.training.runtime_config import assert_path, resolve_project_path
 
 
-def validate_sft_versions(row: dict[str, Any], *, source: str) -> None:
-    """Check declared versions only for rows identified as twelve-task data."""
+def validate_sft_row_contract(row: dict[str, Any], *, source: str) -> str:
+    """Check paper task identifiers and declared structured-output versions."""
     metadata = row.get("metadata")
-    task_metadata = metadata if isinstance(metadata, dict) else {}
-    tasks = (
-        row.get("task_key"),
-        row.get("task_id"),
-        task_metadata.get("task_key"),
-        task_metadata.get("task_id"),
-    )
-    if not any(isinstance(task, str) and (task in TASK_KEYS or task in CANONICAL_TASK_IDS) for task in tasks):
-        return
     if metadata is not None and not isinstance(metadata, dict):
         raise ValueError(f"{source}: metadata must be an object")
     try:
-        row_output_schema_version(row)
+        tasks = [
+            value
+            for location in (row, metadata or {})
+            for key in ("task", "task_key", "task_id")
+            if (value := location.get(key)) is not None
+        ]
+        if not tasks:
+            raise ValueError("SFT records require an explicit paper task ID")
+        for task in tasks:
+            validate_task_id(task)
+        if len(set(tasks)) > 1:
+            raise ValueError("Conflicting task identifiers")
+        task = tasks[0]
+        prompt_versions = [
+            value for location in (row, metadata or {}) if (value := location.get("prompt_version")) is not None
+        ]
+        has_output_schema = any(location.get("output_schema_version") is not None for location in (row, metadata or {}))
+        if TEXT_PROMPT_VERSION in prompt_versions:
+            if task not in TASK_INSTRUCTIONS or any(version != TEXT_PROMPT_VERSION for version in prompt_versions):
+                raise ValueError("Text prompt version does not match the task or other declarations")
+            if has_output_schema:
+                raise ValueError("Text task prompts cannot declare the structured prediction output schema")
+        elif task in TASK_KEYS or has_output_schema:
+            if task not in TASK_KEYS:
+                raise ValueError(f"No structured prediction output schema for task {task!r}")
+            row_output_schema_version(row)
+        elif task in TASK_INSTRUCTIONS and prompt_versions:
+            raise ValueError(f"Unsupported text prompt version: {prompt_versions!r}")
+        return task
     except ValueError as exc:
         raise ValueError(f"{source}: {exc}") from exc
 
@@ -66,7 +86,7 @@ class JsonlSFTDataset:
                     row = json.loads(line)
                     if not isinstance(row, dict):
                         raise ValueError(f"{self.path}:line={line_number}: expected a JSON object")
-                    validate_sft_versions(row, source=f"{self.path}:line={line_number}")
+                    validate_sft_row_contract(row, source=f"{self.path}:line={line_number}")
                     self.rows.append(row)
                     if selected_indices is not None and len(self.rows) >= len(selected_indices):
                         break
@@ -177,6 +197,11 @@ def task_stratified_jsonl_indices(path: Path, max_samples: int, seed: int) -> li
 
     counts_frame = task_index.group_by("_task").len().sort("_task")
     task_counts = dict(zip(counts_frame["_task"].to_list(), counts_frame["len"].to_list(), strict=True))
+    for task in task_counts:
+        try:
+            validate_task_id(task)
+        except ValueError as exc:
+            raise ValueError(f"{path}: {exc}") from exc
     quotas = allocate_task_sample_quotas(task_counts, max_samples)
 
     selected_indices: list[int] = []
@@ -265,7 +290,7 @@ class TarShardSFTDataset:
                     row = json.loads(extracted.read().decode("utf-8"))
                     if not isinstance(row, dict):
                         raise ValueError(f"{shard_path}:{member_name}: expected a JSON object")
-                    validate_sft_versions(row, source=f"{shard_path}:{member_name}")
+                    validate_sft_row_contract(row, source=f"{shard_path}:{member_name}")
                     webdataset_info = row.get("_webdataset") if isinstance(row, dict) else None
                     media = webdataset_info.get("media", []) if isinstance(webdataset_info, dict) else []
                     for item in media:
@@ -301,7 +326,7 @@ class TarShardSFTDataset:
         row = json.loads(extracted.read().decode("utf-8"))
         if not isinstance(row, dict):
             raise ValueError(f"{shard_path}:{json_member}: expected a JSON object")
-        validate_sft_versions(row, source=f"{shard_path}:{json_member}")
+        validate_sft_row_contract(row, source=f"{shard_path}:{json_member}")
 
         media_by_original_path = {}
         for item in media:

@@ -17,20 +17,20 @@ from clinmaia.config import (
 )
 from clinmaia.evaluation.model_spec import ModelSpec
 from clinmaia.evaluation.structured_outputs import get_task_json_schema, row_output_schema_version
-from clinmaia.evaluation.twelve_task.contracts import (
+from clinmaia.evaluation.task_outputs.contracts import (
     PROMPT_VERSION as GENERATION_GUARD_VERSION,
     TASK_DISPLAY_NAMES,
 )
-from clinmaia.evaluation.twelve_task.messages import (
+from clinmaia.evaluation.task_outputs.messages import (
     append_generation_guard,
     normalize_messages,
 )
-from clinmaia.evaluation.twelve_task.metrics import (
+from clinmaia.evaluation.task_outputs.metrics import (
     build_model_comparison,
     compute_task_metrics,
     metric_round,
 )
-from clinmaia.evaluation.twelve_task.parsing import (
+from clinmaia.evaluation.task_outputs.parsing import (
     parse_model_prediction_with_provenance,
     parse_truth,
 )
@@ -56,7 +56,7 @@ def ensure_python_script_dir_on_path(executable: Path | str | None = None) -> Pa
 
 PYTHON_BIN_DIR = ensure_python_script_dir_on_path()
 
-DEFAULT_OUTPUT = ROOT / "outputs" / "eval" / "model_12task_compare.json"
+DEFAULT_OUTPUT = ROOT / "outputs" / "eval" / "model_task_compare.json"
 IGNORE_TASKS: set[str] = set()
 LLAVA_TEXT_ONLY_MODEL_TYPES = {"llava_qwen2", "llava_mistral", "llava_llama"}
 
@@ -136,7 +136,7 @@ def load_evaluation_dependencies() -> None:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Evaluate one or more base/LoRA models on the unified 12-task SFT test set."
+        description="Evaluate one or more base/LoRA models on the clinical task SFT test set."
     )
     parser.add_argument("--config", required=True, help="Explicit YAML configuration for this evaluation run.")
     parser.add_argument(
@@ -153,7 +153,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--adapter-path", default=None)
     parser.add_argument("--test-file", default=None)
     parser.add_argument("--output", default=None)
-    parser.add_argument("--tasks", nargs="*", default=sorted(TASK_DISPLAY_NAMES))
+    parser.add_argument("--tasks", nargs="+", choices=sorted(TASK_DISPLAY_NAMES), default=sorted(TASK_DISPLAY_NAMES))
     parser.add_argument(
         "--max-samples-per-task",
         type=int,
@@ -337,6 +337,9 @@ def load_rows(
     sample_strategy: str,
     seed: int,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    for task in tasks:
+        if task not in TASK_DISPLAY_NAMES:
+            raise ValueError(f"Unsupported task ID: {task!r}; use the paper's M-series IDs")
     buckets: dict[str, list[dict[str, Any]]] = defaultdict(list)
     with path.open("r", encoding="utf-8") as f:
         for line_number, line in enumerate(f, start=1):
@@ -345,13 +348,25 @@ def load_rows(
                 if not isinstance(row, dict):
                     raise ValueError("expected a JSON object")
                 task_key = row.get("task_key")
-                if task_key not in tasks:
-                    continue
+                if not isinstance(task_key, str) or task_key not in TASK_DISPLAY_NAMES:
+                    raise ValueError(f"Unsupported task ID: {task_key!r}; use the paper's M-series IDs")
                 if row.get("metadata") is not None and not isinstance(row["metadata"], dict):
                     raise ValueError("metadata must be an object")
+                metadata = row.get("metadata") or {}
+                for declared in (
+                    row.get("task"),
+                    row.get("task_id"),
+                    metadata.get("task"),
+                    metadata.get("task_id"),
+                    metadata.get("task_key"),
+                ):
+                    if declared is not None and declared != task_key:
+                        raise ValueError(f"Task ID declaration {declared!r} disagrees with task_key {task_key!r}")
+                if task_key not in tasks:
+                    continue
                 row_output_schema_version(row)
             except ValueError as exc:
-                raise ValueError(f"{path}:{line_number}: invalid twelve-task input: {exc}") from exc
+                raise ValueError(f"{path}:{line_number}: invalid task input: {exc}") from exc
             buckets[task_key].append(row)
 
     selected: list[dict[str, Any]] = []
@@ -893,7 +908,7 @@ def build_task_evaluation_summary(
     execution_errors = sum(error.get("raw_model_output") is None for error in errors)
     unresolved_format_errors = len(errors) - execution_errors
     summary: dict[str, Any] = {
-        "task_name": TASK_DISPLAY_NAMES.get(task_key, task_key),
+        "task_name": TASK_DISPLAY_NAMES[task_key],
         "requested_samples": requested_samples,
         "successful_samples": len(records),
         "failed_samples": len(errors),
@@ -1377,7 +1392,7 @@ def main(argv: list[str] | None = None) -> None:
         else float(eval_cfg.get("gpu_memory_utilization", 0.9))
     )
 
-    requested_tasks = [task for task in args.tasks if task in TASK_DISPLAY_NAMES]
+    requested_tasks = args.tasks
     selected_rows, available_counts = load_rows(
         test_file,
         requested_tasks,
@@ -1403,7 +1418,7 @@ def main(argv: list[str] | None = None) -> None:
     ordered_rows = [row for task in task_order for row in rows_by_task[task]]
 
     result = {
-        "inference_interface_version": "clinmaia-12task-inference-v2.0.0",
+        "inference_interface_version": "clinmaia-task-inference-v2.0.0",
         "models": [
             {
                 "name": spec.name,

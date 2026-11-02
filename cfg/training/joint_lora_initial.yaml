@@ -10,33 +10,32 @@ data:
   train_file: ${CLINMAIA_STAGE_DATA_ROOT}/train.jsonl
   eval_file: ${CLINMAIA_STAGE_DATA_ROOT}/validation.jsonl
   train_task_keys:
-  - task1
-  - task2
-  - task3
-  - task4
-  - task5
-  - task6
-  - task7
-  - task8
-  - task9
-  - task10
-  - task11
-  - task12
+  - M1-04
+  - M1-02
+  - M3-02
+  - M3-03
+  - M4-03
+  - M4-04
+  - M4-01
+  - M4-07
+  - M5-01
+  - M5-02
+  - M5-04
   train_target_value_aliases:
-    task7:
+    M4-01:
       field: delivery_outcome_type
       aliases:
         # Original dataset label aliases retain their source spelling.
         自然阴道分娩: 阴道分娩
         阴道助产: 助产分娩
   train_class_repetitions:
-    task5:
+    M4-03:
       field: ctg_grade
       extra_repetitions:
         I类: 0
         II类: 0
         III类: 8
-    task10:
+    M5-02:
       field: asphyxia_risk_label
       extra_repetitions:
         阴性: 0

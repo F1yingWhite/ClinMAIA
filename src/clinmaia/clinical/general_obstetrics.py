@@ -104,12 +104,12 @@ def load_protocol(profile=PROFILE) -> dict:
     all_tools = tool_catalogue["all_tools"]
     names = tool_catalogue["specialty_task_names"][SPECIALTY]
     tools_by_name = {item["task_name"]: item for item in all_tools}
-    if len(all_diagnoses) != 182 or len(set(all_diagnoses)) != 182 or len(tools_by_name) != 39:
+    if len(all_diagnoses) != 182 or len(set(all_diagnoses)) != 182 or len(all_tools) != 36 or len(tools_by_name) != 36:
         raise ValueError("Business catalogue totals changed; review the protocol version")
     if len(diagnoses) != 38 or len(set(diagnoses)) != 38 or not set(diagnoses) <= set(all_diagnoses):
         raise ValueError("S3 requires the complete 38-name diagnosis catalogue")
-    if len(names) != 8 or len(set(names)) != 8:
-        raise ValueError("S3 requires the complete eight-tool catalogue")
+    if len(names) != 7 or len(set(names)) != 7:
+        raise ValueError("S3 requires the complete seven-tool catalogue")
     tools = [tools_by_name[name] for name in names]
     systems = {
         "diagnosis": diagnosis_prompt.format(disease_labels=json.dumps(diagnoses, ensure_ascii=False, indent=2)),

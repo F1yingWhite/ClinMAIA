@@ -7,6 +7,8 @@ import torch
 
 
 def read_records(path: Path, tasks: tuple[str, ...]) -> list[dict]:
+    if not tasks or not set(tasks) <= {"M4-03", "M5-01"}:
+        raise ValueError("CTG records require task IDs M4-03 or M5-01")
     source = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(source, list):
         raise ValueError(f"Expected a record array: {path}")
@@ -18,6 +20,8 @@ def read_records(path: Path, tasks: tuple[str, ...]) -> list[dict]:
     for index, row in enumerate(source):
         if not isinstance(row, dict):
             raise ValueError(f"Record {index + 1} is not an object: {path}")
+        if row.get("task") not in {"M4-03", "M5-01"}:
+            raise ValueError(f"Record {index + 1} must use task ID M4-03 or M5-01: {path}")
         if row.get("task") not in tasks or row.get("split") not in patients:
             continue
         sample_id, patient_id = row.get("sample_id"), row.get("patient_id")
@@ -33,7 +37,7 @@ def read_records(path: Path, tasks: tuple[str, ...]) -> list[dict]:
         if any(type(page) is not int or page < 0 for page in pages) or len(set(pages)) != len(pages):
             raise ValueError(f"Invalid or duplicate page indices at record {index + 1}: {path}")
         target = row.get("target")
-        maximum = 2 if row["task"] == "task5" else 10
+        maximum = 2 if row["task"] == "M4-03" else 10
         if isinstance(target, bool) or not isinstance(target, (int, float)) or target not in range(maximum + 1):
             raise ValueError(f"Missing or invalid target at record {index + 1}: {path}")
         length = row.get("sequence_length")

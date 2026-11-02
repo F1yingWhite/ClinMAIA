@@ -7,12 +7,12 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 from clinmaia.text.config import SOURCE_LABEL_ALIASES
 
 TASKS = {
-    "task8_lactation": (
+    "M5-05": (
         ("Hypoglycaemia", "No hypoglycaemia"),
         ("Jaundice", "No jaundice"),
         ("Neonatal feeding problem", "No neonatal feeding problem"),
     ),
-    "task8_preterm_gut": (
+    "M5-06": (
         ("Preterm infant", "No preterm infant"),
         ("Low-birthweight infant", "No low-birthweight infant"),
         ("Feeding intolerance", "No feeding intolerance"),
@@ -211,7 +211,7 @@ def multilabel_auroc(task, gold, scores, weights=None):
     positive = y.sum(axis=0)
     eligible = (positive > 0) & (positive < len(y))
     if weights is None:
-        w = eligible.astype(float) if task == "task8_lactation" else positive.astype(float) * eligible
+        w = eligible.astype(float) if task == "M5-05" else positive.astype(float) * eligible
         if w.sum():
             w /= w.sum()
     else:

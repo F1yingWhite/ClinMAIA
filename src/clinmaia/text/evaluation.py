@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from clinmaia.text.config import BINARY_LABELS, SOURCE_LABEL_ALIASES
+from clinmaia.text.config import BINARY_LABELS, SOURCE_LABEL_ALIASES, TASK_INSTRUCTIONS, resolve_text_task
 from clinmaia.text.io import frozen_identity, read_jsonl, select_rows, source_record, validate_alignment, write_json
 from clinmaia.text.metrics import (
     TASKS,
@@ -25,14 +25,14 @@ def join_references(rows, references, task):
     validate_alignment(rows, references)
     result = []
     for index, (row, reference) in enumerate(zip(rows, references, strict=True)):
-        source_task = reference.get("task")
-        expected = source_task if task == "binary" else task
-        if (
-            source_task != expected
-            or expected not in (BINARY_LABELS if task == "binary" else TASKS)
-            or row.get("task", expected) != expected
-        ):
-            raise ValueError(f"Reference task differs at row {index}")
+        expected = task
+        try:
+            source_task = resolve_text_task(reference)
+            resolve_text_task(row, expected=task)
+            if source_task != expected:
+                raise ValueError(f"Expected {expected}, received {source_task}")
+        except ValueError as exc:
+            raise ValueError(f"Reference task differs at row {index}: {exc}") from exc
         for field in ("input", "instruction"):
             if field in row and field in reference and row[field] != reference[field]:
                 raise ValueError(f"Reference {field} differs at row {index}")
@@ -40,7 +40,7 @@ def join_references(rows, references, task):
         if type(saved_frozen) is not type(reference_frozen) or saved_frozen != reference_frozen:
             raise ValueError(f"Reference frozen case identity differs at row {index}")
         answer = reference["output"]
-        if task == "binary":
+        if task in BINARY_LABELS:
             label = SOURCE_LABEL_ALIASES.get(answer, answer) if isinstance(answer, str) else None
             if label not in BINARY_LABELS[expected]:
                 raise ValueError(f"Invalid binary reference at row {index}")
@@ -76,7 +76,7 @@ def join_references(rows, references, task):
 
 def main():
     parser = argparse.ArgumentParser(description="Score frozen text predictions and continuous scores.")
-    parser.add_argument("--task", required=True, choices=["binary", *TASKS])
+    parser.add_argument("--task", required=True, choices=TASK_INSTRUCTIONS)
     parser.add_argument("--scores", required=True, type=Path)
     parser.add_argument("--predictions", type=Path)
     parser.add_argument(
@@ -102,14 +102,19 @@ def main():
     indices = json.loads(args.indices.read_text(encoding="utf-8")) if args.indices else None
     rows = select_rows(read_jsonl(args.scores), indices)
     validate_alignment(rows, rows)
+    for index, row in enumerate(rows):
+        try:
+            resolve_text_task(row, expected=args.task)
+        except ValueError as exc:
+            raise ValueError(f"Score task differs at row {index}: {exc}") from exc
     result = {"schema_version": "text_evaluation_v2", "task": args.task, "score_source": source_record(args.scores)}
     references = select_rows(read_jsonl(args.references), indices) if args.references else None
     if references is not None:
         rows = join_references(rows, references, args.task)
         result["reference_source"] = source_record(args.references)
-    elif any(("gold_positive" if args.task == "binary" else "gold_mask") not in row for row in rows):
+    elif any(("gold_positive" if args.task in BINARY_LABELS else "gold_mask") not in row for row in rows):
         parser.error("Input-only inference outputs require --references during evaluation")
-    if args.task == "binary":
+    if args.task in BINARY_LABELS:
         y = np.asarray([r["gold_positive"] for r in rows])
         p = np.asarray([r["positive_score"] for r in rows], dtype=float)
         threshold = best_macro_threshold(y, p) if args.best_threshold else args.threshold
@@ -126,8 +131,13 @@ def main():
             )
     else:
         if not args.predictions:
-            parser.error("Task8 requires frozen generated predictions as well as continuous scores")
+            parser.error("Multilabel evaluation requires frozen generated predictions and continuous scores")
         predictions = select_rows(read_jsonl(args.predictions), indices)
+        for index, row in enumerate(predictions):
+            try:
+                resolve_text_task(row, expected=args.task)
+            except ValueError as exc:
+                raise ValueError(f"Prediction task differs at row {index}: {exc}") from exc
         if references is not None:
             predictions = join_references(predictions, references, args.task)
         validate_alignment(rows, predictions)

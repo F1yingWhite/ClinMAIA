@@ -11,11 +11,12 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from clinmaia.constants import validate_task_id
 from clinmaia.training.datasets import (
     expand_shard_paths,
     replace_message_image_payloads,
     task_stratified_jsonl_indices,
-    validate_sft_versions,
+    validate_sft_row_contract,
 )
 
 
@@ -83,7 +84,7 @@ def parse_sft_row(raw: str | bytes, *, source: str) -> dict[str, Any]:
         raise ValueError(f"{source}: invalid JSON record") from exc
     if not isinstance(row, dict):
         raise ValueError(f"{source}: expected a JSON object")
-    validate_sft_versions(row, source=source)
+    row["task_key"] = validate_sft_row_contract(row, source=source)
     messages = row.get("messages")
     if not isinstance(messages, list) or not messages:
         raise ValueError(f"{source}: messages must be a nonempty list")
@@ -119,6 +120,7 @@ def validate_target_rules(config: dict[str, Any] | None, *, values_key: str) -> 
     if not isinstance(config, dict):
         raise ValueError(f"Target {values_key} rules must be a task mapping")
     for task, rule in config.items():
+        validate_task_id(task)
         if not isinstance(rule, dict) or not isinstance(rule.get("field"), str) or not rule["field"]:
             raise ValueError(f"Target rule for {task} requires a nonempty field")
         values = rule.get(values_key)
@@ -155,7 +157,9 @@ class JsonlSFTDataset:
         if task_keys is not None and (
             not isinstance(task_keys, list) or not all(isinstance(task, str) and task for task in task_keys)
         ):
-            raise ValueError("train_task_keys must be a list of nonempty task names")
+            raise ValueError("train_task_keys must be a list of paper task IDs")
+        for task in task_keys or []:
+            validate_task_id(task)
         aliases = validate_target_rules(target_value_aliases, values_key="aliases")
         repetitions = validate_target_rules(class_repetitions, values_key="extra_repetitions")
         if task_repetitions is not None and (
@@ -166,6 +170,8 @@ class JsonlSFTDataset:
             )
         ):
             raise ValueError("train_task_repetitions must map tasks to nonnegative integers")
+        for task in task_repetitions or {}:
+            validate_task_id(task)
 
         allowed_tasks = frozenset(task_keys) if task_keys else None
         selected = None
@@ -268,7 +274,7 @@ class JsonlSFTDataset:
         expanded = list(self.rows)
         repeated: dict[str, int] = {}
         for row in self.rows:
-            task = str(row.get("task_key") or row.get("stage") or "")
+            task = row["task_key"]
             extra = config.get(task, 0)
             if extra:
                 expanded.extend([row] * extra)

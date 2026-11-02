@@ -24,7 +24,7 @@ def main():
         "data_type": "synthetic_examples",
         "binary": binary_metrics([r["gold_positive"] for r in rows], [r["positive_score"] for r in rows]),
     }
-    for task, stem, dims in [("task8_lactation", "task81", 3), ("task8_preterm_gut", "task82", 4)]:
+    for task, stem, dims in [("M5-05", "M5-05", 3), ("M5-06", "M5-06", 4)]:
         scores = read_jsonl(root / (stem + "_scores.jsonl"))
         predictions = read_jsonl(root / (stem + "_predictions.jsonl"))
         (gold, pred, valid, invalid) = parse_generated_rows(task, predictions)

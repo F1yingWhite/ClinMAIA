@@ -4,6 +4,8 @@
 
 本模块读取整理完成的数据，并将已审核的 JSONL 转换为模型输入。输入记录及其引用的媒体文件须符合所选读取器的要求。
 
+任务标识统一使用论文的 `Mx-xx` 编号，包括 `task`、`task_key` 和 `task_id` 字段的值。
+
 转换已审核的普通产科数据时，先设置 [cfg/data/general_obstetrics.yaml](../../../cfg/data/general_obstetrics.yaml) 中的输入输出路径，再从仓库根目录运行：
 
 ```bash

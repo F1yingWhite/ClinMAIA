@@ -15,13 +15,13 @@ from clinmaia.analysis.plot_echarts_radar import (
     academic_normalize,
     category_from_owner,
     compact_text,
-    format_task_no,
     lower_is_better,
     safe_float,
     short_metric_name,
     short_task_name,
 )
 from clinmaia.config import find_repository_root as find_repo_root
+from clinmaia.constants import validate_task_id
 
 np: Any
 plt: Any
@@ -171,21 +171,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 # ---------------------------------------------------------------------------
 
 
-def clean_axis_label(task_no: Any, task_name: str, metric_name: str) -> str:
-    label = f"T{format_task_no(task_no)} {short_task_name(task_name)}"
+def clean_axis_label(task_id: str, task_name: str, metric_name: str) -> str:
+    label = f"{validate_task_id(task_id)} {short_task_name(task_name)}"
     metric_label = short_metric_name(metric_name)
     if metric_label:
         label = f"{label}\n{metric_label}"
     return label
-
-
-def task8_axis_selector(axes: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """For split task-8 result columns, keep the metric with the most runs."""
-    task8_axes = [axis for axis in axes if str(axis.get("task_no")) == "8"]
-    if len(task8_axes) <= 1:
-        return axes
-    selected = max(task8_axes, key=lambda axis: axis.get("valid_count", 0))
-    return [axis for axis in axes if str(axis.get("task_no")) != "8" or axis is selected]
 
 
 def read_workbook_axes(path: Path, sheet: str) -> tuple[list[dict[str, Any]], list[str]]:
@@ -201,13 +192,13 @@ def read_workbook_axes(path: Path, sheet: str) -> tuple[list[dict[str, Any]], li
 
     axes: list[dict[str, Any]] = []
     current_owner = ""
-    current_task_no: Any = None
+    current_task_id: str | None = None
     current_task_name = ""
     for col_idx in range(2, ws.max_column + 1):
         owner = compact_text(ws.cell(1, col_idx).value)
         task_name = compact_text(ws.cell(3, col_idx).value)
         metric_name = compact_text(ws.cell(4, col_idx).value)
-        task_no = ws.cell(2, col_idx).value
+        task_id = ws.cell(2, col_idx).value
 
         if task_name in {"Obs-Score", "Scored samples"}:
             break
@@ -215,23 +206,19 @@ def read_workbook_axes(path: Path, sheet: str) -> tuple[list[dict[str, Any]], li
             current_owner = owner
         if task_name:
             current_task_name = task_name
-        if task_no not in (None, ""):
-            current_task_no = task_no
+        if task_id not in (None, ""):
+            current_task_id = validate_task_id(task_id)
 
         raw_values = {model: safe_float(ws.cell(row_idx, col_idx).value) for row_idx, model in model_rows}
         if not any(math.isfinite(value) for value in raw_values.values()):
             continue
 
-        current_task_no_text = str(current_task_no)
-        is_task8_continuation = current_task_no_text == "8"
-        if not task_name and "基因" not in current_task_name and not is_task8_continuation:
-            continue
-
-        axis_no = current_task_no if current_task_no not in (None, "") else len(axes) + 1
+        if current_task_id is None:
+            raise ValueError(f"Missing task ID in workbook column {col_idx}: {path}")
         axes.append(
             {
-                "label": clean_axis_label(axis_no, current_task_name, metric_name),
-                "task_no": axis_no,
+                "label": clean_axis_label(current_task_id, current_task_name, metric_name),
+                "task_id": current_task_id,
                 "owner": current_owner,
                 "task_name": current_task_name,
                 "metric_name": metric_name,
@@ -242,7 +229,6 @@ def read_workbook_axes(path: Path, sheet: str) -> tuple[list[dict[str, Any]], li
             }
         )
 
-    axes = task8_axis_selector(axes)
     models = [model for _, model in model_rows]
     return axes, models
 
@@ -309,19 +295,14 @@ def select_models(
     return selected
 
 
-def task_sort_key(axis: dict[str, Any]) -> tuple[float, int]:
-    task_no = axis.get("task_no")
-    try:
-        numeric_task_no = math.inf if task_no is None else float(task_no)
-    except (TypeError, ValueError):
-        numeric_task_no = math.inf
-    return numeric_task_no, int(axis.get("column_index", 9999))
+def task_sort_key(axis: dict[str, Any]) -> tuple[str, int]:
+    return validate_task_id(axis["task_id"]), int(axis.get("column_index", 9999))
 
 
-def category_sort_key(axis: dict[str, Any]) -> tuple[int, float, int]:
+def category_sort_key(axis: dict[str, Any]) -> tuple[int, str, int]:
     cat_order = {category: index for index, category in enumerate(CATEGORY_ORDER)}
-    task_no, column_index = task_sort_key(axis)
-    return cat_order.get(get_task_category(axis), 9), task_no, column_index
+    task_id, column_index = task_sort_key(axis)
+    return cat_order.get(get_task_category(axis), 9), task_id, column_index
 
 
 def value_for(axis: dict[str, Any], model: str, normalized: bool) -> float:

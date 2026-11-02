@@ -25,7 +25,7 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "text": ("clinmaia.text.cli", "main"),
     "data.build.general-obstetrics": ("clinmaia.data.builders.general_obstetrics", "main"),
     "eval.general-obstetrics": ("clinmaia.evaluation.protocol_inference", "main"),
-    "eval.12tasks": ("clinmaia.evaluation.engine", "main"),
+    "eval.tasks": ("clinmaia.evaluation.engine", "main"),
     "eval.three-task-score": ("clinmaia.evaluation.three_task_score", "main"),
     "eval.export-three-task-results": ("clinmaia.evaluation.export_three_task_results", "main"),
     "eval.protocol-score": ("clinmaia.evaluation.protocol_score", "main"),

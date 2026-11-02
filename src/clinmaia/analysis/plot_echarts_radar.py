@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, NotRequired, TypedDict
 
 from clinmaia.config import find_repository_root as find_repo_root
+from clinmaia.constants import TASK_KEYS, validate_task_id
 
 
 class ScoreRow(TypedDict):
@@ -40,18 +41,17 @@ OWNER_CATEGORY_MAP = {
 }
 
 TASK_LABELS = {
-    "T1 BP": "Blood pressure",
-    "T2 Insulin": "Insulin",
-    "T3 Growth": "Fetal growth",
-    "T4 UA Flow": "UA flow",
-    "T5 CTG": "CTG grading",
-    "T6 Acidosis": "Acidosis",
-    "T7 Delivery": "Delivery",
-    "T8 Bleeding": "Bleeding",
-    "T9 Apgar": "Apgar",
-    "T10 Asphyxia": "Asphyxia",
-    "T11 Bilirubin": "Bilirubin",
-    "T12 Child Growth": "Child growth",
+    "M1-04 BP": "M1-04 Blood pressure",
+    "M1-02 Insulin": "M1-02 Insulin",
+    "M3-02 Growth": "M3-02 Fetal growth",
+    "M3-03 UA Flow": "M3-03 UA flow",
+    "M4-03 CTG": "M4-03 CTG grading",
+    "M4-04 Acidosis": "M4-04 Acidosis",
+    "M4-01 Delivery": "M4-01 Delivery",
+    "M4-07 Bleeding": "M4-07 Bleeding",
+    "M5-01 Apgar": "M5-01 Apgar",
+    "M5-02 Asphyxia": "M5-02 Asphyxia",
+    "M5-04 Bilirubin": "M5-04 Bilirubin",
 }
 
 MODEL_COLORS = {
@@ -111,6 +111,10 @@ def read_scores(path: Path) -> tuple[list[str], list[ScoreRow]]:
         if reader.fieldnames is None:
             raise ValueError(f"Empty CSV: {path}")
         task_cols = [col for col in reader.fieldnames if col not in {"model", "mean_score"}]
+        for column in task_cols:
+            task_id = validate_task_id(column.split(" ", 1)[0])
+            if task_id not in TASK_KEYS:
+                raise ValueError(f"Unknown prediction task ID in {path}: {task_id!r}")
         rows: list[ScoreRow] = []
         for row in reader:
             rows.append(
@@ -180,7 +184,6 @@ def short_task_name(text: str) -> str:
         ("黄疸", "Jaundice"),
         ("肺炎", "Pneumonia"),
         ("胆红素", "Bilirubin"),
-        ("儿童", "Child growth"),
     ]
     for key, label in mapping:
         if key in text:
@@ -227,14 +230,8 @@ def short_metric_name(text: str) -> str:
     return cleaned[:12]
 
 
-def format_task_no(task_no: Any) -> str:
-    if isinstance(task_no, float) and task_no.is_integer():
-        return str(int(task_no))
-    return compact_text(task_no)
-
-
-def axis_label_from_task_no(task_no: Any, metric_name: str) -> str:
-    label = f"T{format_task_no(task_no)}"
+def axis_label_from_task_id(task_id: str, metric_name: str) -> str:
+    label = validate_task_id(task_id)
     metric_label = short_metric_name(metric_name)
     if metric_label:
         label = f"{label}\n{metric_label}"
@@ -360,13 +357,13 @@ def read_excel_score_data(
 
     axes: list[dict[str, Any]] = []
     current_owner = ""
-    current_task_no: Any = None
+    current_task_id: str | None = None
     current_task_name = ""
     for col_idx in range(2, ws.max_column + 1):
         owner = compact_text(ws.cell(1, col_idx).value)
         task_name = compact_text(ws.cell(3, col_idx).value)
         metric_name = compact_text(ws.cell(4, col_idx).value)
-        task_no = ws.cell(2, col_idx).value
+        task_id = ws.cell(2, col_idx).value
 
         if task_name in {"Obs-Score", "Scored samples"}:
             break
@@ -374,23 +371,20 @@ def read_excel_score_data(
             current_owner = owner
         if task_name:
             current_task_name = task_name
-        if task_no not in (None, ""):
-            current_task_no = task_no
+        if task_id not in (None, ""):
+            current_task_id = validate_task_id(task_id)
 
         raw_values = [safe_float(ws.cell(row_idx, col_idx).value) for row_idx, _ in model_rows]
         if not any(math.isfinite(value) for value in raw_values):
             continue
 
-        # Keep the multi-metric gene QA block, but drop other auxiliary
-        # continuation metrics such as the duplicate task-8 hit-rate column.
-        if not task_name and "基因" not in current_task_name:
-            continue
-
-        axis_no = current_task_no if current_task_no not in (None, "") else len(axes) + 1
+        if current_task_id is None:
+            raise ValueError(f"Missing task ID in workbook column {col_idx}: {path}")
         direction = "low" if lower_is_better(current_task_name, metric_name) else "high"
         axes.append(
             {
-                "label": axis_label_from_task_no(axis_no, metric_name),
+                "label": axis_label_from_task_id(current_task_id, metric_name),
+                "task_id": current_task_id,
                 "owner": current_owner,
                 "category": category_from_owner(current_owner),
                 "task_name": current_task_name,

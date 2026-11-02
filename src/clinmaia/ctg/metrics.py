@@ -14,15 +14,15 @@ from sklearn.metrics import (
 
 def metrics(truth, probabilities, task, rule="median"):
     """Legacy development selection metrics; low Apgar here specifically means score < 10."""
-    if task not in {"task5", "task9"} or rule not in {"median", "mean"}:
+    if task not in {"M4-03", "M5-01"} or rule not in {"median", "mean"}:
         raise ValueError("Unknown CTG/Apgar task or decision rule")
     truth, probabilities = np.asarray(truth), np.asarray(probabilities)
-    expected_classes = 3 if task == "task5" else 11
+    expected_classes = 3 if task == "M4-03" else 11
     if truth.ndim != 1 or len(truth) == 0 or probabilities.shape != (len(truth), expected_classes):
         raise ValueError("Reference labels and class probabilities must have matching nonempty rows")
     if not np.isfinite(probabilities).all() or (probabilities < 0).any():
         raise ValueError("Nonfinite or negative class probabilities")
-    if task == "task5":
+    if task == "M4-03":
         prediction = probabilities.argmax(-1)
         return {
             "n": len(truth),

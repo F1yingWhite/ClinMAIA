@@ -79,7 +79,7 @@ def forward_batch(model, inputs: BagInputs, ids, metadata_mode=None):
 
 def parser():
     pa = argparse.ArgumentParser(description="Train CTG/Apgar MIL on explicit development records")
-    pa.add_argument("--task", choices=("task5", "task9"), required=True)
+    pa.add_argument("--task", choices=("M4-03", "M5-01"), required=True)
     pa.add_argument("--output", "--name", dest="output", type=Path, required=True)
     pa.add_argument("--records", type=Path, required=True)
     pa.add_argument("--feature-array", type=Path, required=True)
@@ -123,7 +123,7 @@ def train(args):
     truth = target.cpu().numpy()
     model = CTGTaskMIL(args.task, args.physical, tokens=tokens, hidden=args.hidden).cuda()
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.03, fused=True)
-    counts = torch.bincount(target[train_indices], minlength=3 if args.task == "task5" else 11).float()
+    counts = torch.bincount(target[train_indices], minlength=3 if args.task == "M4-03" else 11).float()
     weights = (counts.sum() / counts.clamp_min(1)).pow(args.balance)
     weights /= weights.mean()
     config = {
@@ -160,26 +160,26 @@ def train(args):
                 ).clamp_min(1e-7)
                 chosen = probabilities[torch.arange(len(ids), device="cuda"), target[ids]]
                 loss = (
-                    -chosen.log() * weights[target[ids]] * ((1 - chosen) ** 1.5 if args.task == "task5" else 1)
+                    -chosen.log() * weights[target[ids]] * ((1 - chosen) ** 1.5 if args.task == "M4-03" else 1)
                 ).mean()
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 2)
             optimizer.step()
             total += loss.detach() * len(ids)
         model.eval()
-        allp = torch.zeros((len(records), 3 if args.task == "task5" else 11), device="cuda")
+        allp = torch.zeros((len(records), 3 if args.task == "M4-03" else 11), device="cuda")
         with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
             for ids in batches(validation_indices):
                 allp[ids] = forward_batch(model, inputs, ids)
         probabilities = allp[validation_indices].cpu().numpy()
         rule = "median"
         validation_metrics = metrics(truth[validation_indices], probabilities, args.task, rule)
-        if args.task == "task9":
+        if args.task == "M5-01":
             other = metrics(truth[validation_indices], probabilities, args.task, "mean")
             if other["mae"] < validation_metrics["mae"]:
                 validation_metrics = other
                 rule = "mean"
-        score = validation_metrics["macro_f1"] if args.task == "task5" else -validation_metrics["mae"]
+        score = validation_metrics["macro_f1"] if args.task == "M4-03" else -validation_metrics["mae"]
         nll = -np.log(probabilities[np.arange(len(validation_indices)), truth[validation_indices]].clip(1e-7)).mean()
         score -= 1e-7 * nll
         metadata_stress = {}
@@ -193,7 +193,7 @@ def train(args):
             score = (
                 np.mean([validation_metrics["macro_f1"]] + [v["macro_f1"] for v in metadata_stress.values()])
                 - 1e-7 * nll
-                if args.task == "task5"
+                if args.task == "M4-03"
                 else -np.mean([validation_metrics["mae"]] + [v["mae"] for v in metadata_stress.values()]) - 1e-7 * nll
             )
         epoch_result = {

@@ -1,0 +1,12 @@
+{"task": "M5-06", "idx": 0, "target": 0, "prediction": "{\"preterm_feeding\":[\"Preterm infant\",\"No low-birthweight infant\",\"No feeding intolerance\"],\"gut_microbiota\":[\"No necrotising enterocolitis\"]}"}
+{"task": "M5-06", "idx": 1, "target": 1, "prediction": "{\"preterm_feeding\":[\"Preterm infant\",\"No low-birthweight infant\",\"No feeding intolerance\"],\"gut_microbiota\":[\"No necrotising enterocolitis\"]}"}
+{"task": "M5-06", "idx": 2, "target": 2, "prediction": "{\"preterm_feeding\":[\"No preterm infant\",\"Low-birthweight infant\",\"No feeding intolerance\"],\"gut_microbiota\":[\"No necrotising enterocolitis\"]}"}
+{"task": "M5-06", "idx": 3, "target": 3, "prediction": "{\"preterm_feeding\":[\"No preterm infant\",\"Low-birthweight infant\",\"No feeding intolerance\"],\"gut_microbiota\":[\"No necrotising enterocolitis\"]}"}
+{"task": "M5-06", "idx": 4, "target": 4, "prediction": "{\"preterm_feeding\":[\"No preterm infant\",\"No low-birthweight infant\",\"Feeding intolerance\"],\"gut_microbiota\":[\"No necrotising enterocolitis\"]}"}
+{"task": "M5-06", "idx": 5, "target": 5, "prediction": "{\"preterm_feeding\":[\"Preterm infant\",\"No low-birthweight infant\",\"Feeding intolerance\"],\"gut_microbiota\":[\"No necrotising enterocolitis\"]}"}
+{"task": "M5-06", "idx": 6, "target": 6, "prediction": "{\"preterm_feeding\":[\"Preterm infant\",\"Low-birthweight infant\",\"Feeding intolerance\"],\"gut_microbiota\":[\"No necrotising enterocolitis\"]}"}
+{"task": "M5-06", "idx": 7, "target": 7, "prediction": "{\"preterm_feeding\":[\"Preterm infant\",\"Low-birthweight infant\",\"Feeding intolerance\"],\"gut_microbiota\":[\"No necrotising enterocolitis\"]}"}
+{"task": "M5-06", "idx": 8, "target": 8, "prediction": "{\"preterm_feeding\":[\"No preterm infant\",\"No low-birthweight infant\",\"No feeding intolerance\"],\"gut_microbiota\":[\"Necrotising enterocolitis\"]}"}
+{"task": "M5-06", "idx": 9, "target": 9, "prediction": "{\"preterm_feeding\":[\"No preterm infant\",\"No low-birthweight infant\",\"No feeding intolerance\"],\"gut_microbiota\":[\"Necrotising enterocolitis\"]}"}
+{"task": "M5-06", "idx": 10, "target": 10, "prediction": "{\"preterm_feeding\":[\"No preterm infant\",\"Low-birthweight infant\",\"No feeding intolerance\"],\"gut_microbiota\":[\"Necrotising enterocolitis\"]}"}
+{"task": "M5-06", "idx": 11, "target": 15, "prediction": "{\"preterm_feeding\":[\"Preterm infant\",\"Low-birthweight infant\",\"Feeding intolerance\"],\"gut_microbiota\":[\"Necrotising enterocolitis\"]}"}

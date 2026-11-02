@@ -162,7 +162,7 @@ def main():
     parser.add_argument("--adapter")
     parser.add_argument("--data-dir", required=True)
     parser.add_argument("--out-dir", required=True)
-    parser.add_argument("--tasks", default="task4_1")
+    parser.add_argument("--tasks", default="M1-07")
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--max-input-length", type=int, default=1536)
     parser.add_argument("--max-new-tokens", type=int, default=64)
@@ -173,7 +173,7 @@ def main():
     args = parser.parse_args()
     tasks = [x.strip() for x in args.tasks.split(",") if x.strip()]
     if not tasks or any(task not in TASK_INSTRUCTIONS for task in tasks):
-        parser.error("--tasks must contain supported text task names from the English catalogue")
+        parser.error("--tasks must contain supported paper task IDs")
     settings = {key: value for key, value in vars(args).items() if key != "resume"}
     settings["prompt_version"] = PROMPT_VERSION
     settings["input_interface"] = "clinmaia-text-input-only-v1"

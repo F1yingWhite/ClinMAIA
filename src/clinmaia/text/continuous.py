@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
+from clinmaia.text.config import BINARY_LABELS, resolve_text_task
 from clinmaia.text.evaluation import join_references
 from clinmaia.text.io import read_jsonl, source_record, write_json
 from clinmaia.text.metrics import best_macro_threshold, binary_metrics
@@ -47,6 +48,7 @@ def evaluate_snapshots(snapshots, threshold=0.5, common_only=False, choose_thres
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--task", choices=BINARY_LABELS, required=True)
     parser.add_argument(
         "--manifest", type=Path, required=True, help="JSON mapping ordered time point names to score JSONL paths"
     )
@@ -64,9 +66,15 @@ def main():
     files = json.loads(args.manifest.read_text(encoding="utf-8"))
     files = {name: (args.manifest.parent / path).resolve() for (name, path) in files.items()}
     snapshots = {name: read_jsonl(path) for name, path in files.items()}
+    for point, rows in snapshots.items():
+        for index, row in enumerate(rows):
+            try:
+                resolve_text_task(row, expected=args.task)
+            except ValueError as exc:
+                raise ValueError(f"Snapshot task differs at {point}, row {index}: {exc}") from exc
     if args.references:
         references = read_jsonl(args.references)
-        snapshots = {name: join_references(rows, references, "binary") for name, rows in snapshots.items()}
+        snapshots = {name: join_references(rows, references, args.task) for name, rows in snapshots.items()}
     elif any("gold_positive" not in row for rows in snapshots.values() for row in rows):
         parser.error("Input-only score snapshots require --references during evaluation")
     result = evaluate_snapshots(
@@ -75,6 +83,7 @@ def main():
         args.common_only,
         args.best_threshold,
     )
+    result["task"] = args.task
     result["sources"] = {name: source_record(path) for (name, path) in files.items()}
     if args.references:
         result["reference_source"] = source_record(args.references)

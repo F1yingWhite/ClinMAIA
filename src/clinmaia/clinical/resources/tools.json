@@ -6,27 +6,27 @@
       "description": "Estimate nutritional information from a food image when dietary nutritional assessment is clinically relevant."
     },
     {
-      "task_name": "task2_1_gdm_ogtt_eval",
+      "task_name": "M1-01",
       "description": "Assess gestational diabetes-related findings using a 75-g OGTT and gestational age at testing."
     },
     {
-      "task_name": "time_series_task2",
+      "task_name": "M1-02",
       "description": "Predict glucose and an insulin-initiation label from longitudinal glucose, OGTT and HbA1c records for longitudinal glycaemic management, separately from a single OGTT assessment."
     },
     {
-      "task_name": "time_series_task1",
+      "task_name": "M1-04",
       "description": "Predict blood pressure 24 hours after the first antihypertensive dose using the associated blood-pressure time series."
     },
     {
-      "task_name": "task25_1_interpret_excel_lab_report",
+      "task_name": "interpret_structured_lab_report",
       "description": "Interpret structured laboratory and examination records when their findings require clinical interpretation."
     },
     {
-      "task_name": "task3_1_immune_infection_label",
+      "task_name": "M1-06",
       "description": "Infer immune or infection labels from the corresponding clinical evidence."
     },
     {
-      "task_name": "task4_1_maternal_thrombosis_risk",
+      "task_name": "M1-07",
       "description": "Assess maternal thrombosis risk using relevant maternal clinical evidence."
     },
     {
@@ -38,15 +38,15 @@
       "description": "Classify abnormalities in fetal ultrasound images."
     },
     {
-      "task_name": "localize_fetal_region_ellipse",
+      "task_name": "M2-01",
       "description": "Localise the main fetal region in an ultrasound image using an ellipse in pixel coordinates."
     },
     {
-      "task_name": "classify_fetal_ultrasound_plane",
+      "task_name": "M2-02",
       "description": "Identify the imaging plane in a fetal ultrasound image."
     },
     {
-      "task_name": "measure_fetal_head_circumference",
+      "task_name": "M2-03",
       "description": "Measure fetal head circumference from a fetal ultrasound image."
     },
     {
@@ -54,11 +54,11 @@
       "description": "Analyse placental phenotypes from placental MRI."
     },
     {
-      "task_name": "generate_ultrasound_report",
+      "task_name": "M2-04",
       "description": "Generate an obstetric ultrasound report describing imaging findings and conclusions from an ultrasound montage."
     },
     {
-      "task_name": "amniotic_fluid_volume",
+      "task_name": "M3-01",
       "description": "Classify amniotic fluid volume as normal, reduced or increased using an obstetric ultrasound montage."
     },
     {
@@ -66,83 +66,71 @@
       "description": "Detect umbilical cord abnormalities from an obstetric ultrasound montage, including nuchal cord, abnormal cord insertion and single umbilical artery."
     },
     {
-      "task_name": "time_series_task3",
+      "task_name": "M3-02",
       "description": "Predict subsequent fetal growth measurements from longitudinal follow-up measurements."
     },
     {
-      "task_name": "time_series_task4",
+      "task_name": "M3-03",
       "description": "Predict subsequent dimensionless umbilical artery S/D and PI values from longitudinal Doppler measurements."
     },
     {
-      "task_name": "genetic_wes_risk",
+      "task_name": "M2-08",
       "description": "Interpret WES or VCF candidate variants and fetal monogenic disease risk."
     },
     {
-      "task_name": "genetic_nipt_risk",
+      "task_name": "M2-06",
       "description": "Interpret chromosomal screening risk from NIPT or NIPT-PLUS records."
     },
     {
-      "task_name": "genetic_cnv_risk",
+      "task_name": "M2-07",
       "description": "Interpret copy-number findings and associated risk from CMA or CNV testing."
     },
     {
-      "task_name": "delivery_outcome",
-      "description": "Classify delivery outcomes from admission and obstetric features, separately from prediction based on cervical dilatation trajectories."
+      "task_name": "M4-01",
+      "description": "Predict mode of delivery using admission and obstetric features or cervical dilatation trajectories for longitudinal labour assessment."
     },
     {
       "task_name": "classify_cervical_image_type",
       "description": "Classify the image type of a cervical image."
     },
     {
-      "task_name": "time_series_task5",
+      "task_name": "M4-03",
       "description": "Classify CTG patterns using CTG images or fetal heart rate (FHR) and uterine contraction (TOCO) sequences."
     },
     {
-      "task_name": "time_series_task6",
+      "task_name": "M4-04",
       "description": "Predict pH related to fetal acidosis using CTG evidence."
     },
     {
-      "task_name": "time_series_task7",
-      "description": "Predict mode of delivery from cervical dilatation trajectories for longitudinal labour assessment."
-    },
-    {
-      "task_name": "task20_1_pph_classification",
+      "task_name": "M4-05",
       "description": "Classify postpartum haemorrhage using relevant maternal clinical evidence."
     },
     {
-      "task_name": "time_series_task8",
+      "task_name": "M4-07",
       "description": "Predict subsequent blood loss from longitudinal bleeding observations."
     },
     {
-      "task_name": "postpartum_hemorrhage_risk",
+      "task_name": "assess_severe_hemorrhage_risk_from_ultrasound",
       "description": "Predict severe haemorrhage risk using applicable ultrasound montages obtained before delivery."
     },
     {
-      "task_name": "time_series_task9",
+      "task_name": "M5-01",
       "description": "Predict the neonatal 1-minute Apgar score using CTG evidence."
     },
     {
-      "task_name": "time_series_task10",
+      "task_name": "M5-02",
       "description": "Predict neonatal asphyxia risk using perinatal maternal vital signs."
     },
     {
-      "task_name": "time_series_task11",
+      "task_name": "M5-04",
       "description": "Predict the next neonatal bilirubin value from longitudinal bilirubin measurements."
     },
     {
-      "task_name": "time_series_task12",
-      "description": "Predict subsequent child growth measurements from longitudinal measurements."
+      "task_name": "M5-05",
+      "description": "Infer neonatal feeding and lactation-management labels from relevant clinical evidence."
     },
     {
-      "task_name": "task8_1_neonatal_feeding_labels",
-      "description": "Infer neonatal feeding labels from relevant clinical evidence."
-    },
-    {
-      "task_name": "task8_1_lactation_labels",
-      "description": "Infer lactation-management labels from relevant clinical evidence."
-    },
-    {
-      "task_name": "task8_1_preterm_gut_labels",
+      "task_name": "M5-06",
       "description": "Infer preterm feeding and gut microbiota labels from relevant clinical evidence."
     },
     {
@@ -150,61 +138,58 @@
       "description": "Classify neonatal chest radiographs."
     },
     {
-      "task_name": "task5_1_lactation_drug_safety",
+      "task_name": "lactation_drug_safety",
       "description": "Generate medication-safety advice from lactation-related medication records when detailed advice is required."
     },
     {
-      "task_name": "task8_2_lactation_risk_level",
+      "task_name": "lactation_medication_risk",
       "description": "Assess medication risk level during lactation, separately from generating detailed medication-safety advice."
     }
   ],
   "specialty_task_names": {
     "maternal_medicine": [
       "estimate_food_nutrition_from_image",
-      "task2_1_gdm_ogtt_eval",
-      "time_series_task2",
-      "time_series_task1",
-      "task25_1_interpret_excel_lab_report",
-      "task3_1_immune_infection_label",
-      "task4_1_maternal_thrombosis_risk",
+      "M1-01",
+      "M1-02",
+      "M1-04",
+      "interpret_structured_lab_report",
+      "M1-06",
+      "M1-07",
       "predict_fundus_multilabel_conditions"
     ],
     "fetal_medicine": [
       "classify_fetal_ultrasound_image",
-      "localize_fetal_region_ellipse",
-      "classify_fetal_ultrasound_plane",
-      "measure_fetal_head_circumference",
+      "M2-01",
+      "M2-02",
+      "M2-03",
       "analyze_placenta_mri_phenotype",
-      "generate_ultrasound_report",
-      "amniotic_fluid_volume",
+      "M2-04",
+      "M3-01",
       "umbilical_cord_abnormality",
-      "time_series_task3",
-      "time_series_task4",
-      "genetic_wes_risk",
-      "genetic_nipt_risk",
-      "genetic_cnv_risk"
+      "M3-02",
+      "M3-03",
+      "M2-08",
+      "M2-06",
+      "M2-07"
     ],
     "general_obstetrics": [
-      "delivery_outcome",
+      "M4-01",
       "classify_cervical_image_type",
-      "time_series_task5",
-      "time_series_task6",
-      "time_series_task7",
-      "task20_1_pph_classification",
-      "time_series_task8",
-      "postpartum_hemorrhage_risk"
+      "M4-03",
+      "M4-04",
+      "M4-05",
+      "M4-07",
+      "assess_severe_hemorrhage_risk_from_ultrasound"
     ],
     "neonatology": [
-      "time_series_task9",
-      "time_series_task10",
-      "time_series_task11",
-      "time_series_task12",
-      "task8_1_neonatal_feeding_labels",
-      "task8_1_lactation_labels",
-      "task8_1_preterm_gut_labels",
+      "M5-01",
+      "M5-02",
+      "M5-04",
+      "M5-05",
+      "M5-06",
       "classify_chest_xray_image",
-      "task5_1_lactation_drug_safety",
-      "task8_2_lactation_risk_level"
+      "lactation_drug_safety",
+      "lactation_medication_risk"
     ]
   },
   "source_catalog_version": "momagent-tools-20260909",

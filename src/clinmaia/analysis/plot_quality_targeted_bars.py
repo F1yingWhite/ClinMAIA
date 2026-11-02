@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from clinmaia.config import find_repository_root as find_repo_root
+from clinmaia.constants import TASK_KEYS
 
 np: Any
 plt: Any
@@ -72,76 +73,69 @@ def mean_metric(metrics: dict[str, Any], keys: list[str]) -> float | None:
 
 TASKS = [
     TaskSpec(
-        "task1",
-        "T1 Blood pressure",
+        "M1-04",
+        "M1-04 Blood pressure",
         "Mean R2",
         "high",
         lambda m: mean_metric(m, ["r2_sbp", "r2_dbp"]),
     ),
     TaskSpec(
-        "task2",
-        "T2 Insulin",
+        "M1-02",
+        "M1-02 Insulin",
         "F1",
         "high",
         lambda m: metric_value(m, "f1_insulin_start"),
     ),
     TaskSpec(
-        "task3",
-        "T3 Fetal growth",
+        "M3-02",
+        "M3-02 Fetal growth",
         "Mean R2",
         "high",
         lambda m: mean_metric(m, ["r2_bpd", "r2_hc", "r2_ac", "r2_fl"]),
     ),
     TaskSpec(
-        "task4",
-        "T4 UA flow",
+        "M3-03",
+        "M3-03 UA flow",
         "Mean R2",
         "high",
         lambda m: mean_metric(m, ["r2_sd", "r2_pi"]),
     ),
     TaskSpec(
-        "task5",
-        "T5 CTG grading",
+        "M4-03",
+        "M4-03 CTG grading",
         "Macro-F1",
         "high",
         lambda m: metric_value(m, "macro_f1_ctg_grade"),
     ),
-    TaskSpec("task6", "T6 Acidosis", "pH MAE", "low", lambda m: metric_value(m, "mae_ph")),
+    TaskSpec("M4-04", "M4-04 Acidosis", "pH MAE", "low", lambda m: metric_value(m, "mae_ph")),
     TaskSpec(
-        "task7",
-        "T7 Delivery",
+        "M4-01",
+        "M4-01 Delivery",
         "Macro-F1",
         "high",
         lambda m: metric_value(m, "macro_f1_delivery_outcome_type"),
     ),
     TaskSpec(
-        "task8",
-        "T8 Bleeding",
+        "M4-07",
+        "M4-07 Bleeding",
         "MAE",
         "low",
         lambda m: metric_value(m, "mae_bleeding_ml"),
     ),
-    TaskSpec("task9", "T9 Apgar", "MAE", "low", lambda m: metric_value(m, "mae_apgar_1m")),
+    TaskSpec("M5-01", "M5-01 Apgar", "MAE", "low", lambda m: metric_value(m, "mae_apgar_1m")),
     TaskSpec(
-        "task10",
-        "T10 Asphyxia",
+        "M5-02",
+        "M5-02 Asphyxia",
         "Macro-F1",
         "high",
         lambda m: metric_value(m, "macro_f1_asphyxia_risk_label"),
     ),
     TaskSpec(
-        "task11",
-        "T11 Bilirubin",
+        "M5-04",
+        "M5-04 Bilirubin",
         "MAE",
         "low",
         lambda m: metric_value(m, "mae_bilirubin"),
-    ),
-    TaskSpec(
-        "task12",
-        "T12 Child growth",
-        "Mean R2",
-        "high",
-        lambda m: mean_metric(m, ["r2_weight_kg", "r2_length_height_cm", "r2_head_circumference_cm"]),
     ),
 ]
 
@@ -240,6 +234,9 @@ def collect_scores(
         result = load_model_result(eval_dir, spec)
         if result is None:
             continue
+        invalid_tasks = set(result.get("tasks", {})) - set(TASK_KEYS)
+        if invalid_tasks:
+            raise ValueError(f"Unknown task IDs in {spec.file_name}: {sorted(invalid_tasks)}")
         models.append(spec)
         task_scores: dict[str, float | None] = {}
         for task in TASKS:
@@ -316,7 +313,7 @@ def plot_task_panel(
     labels = [model.label for model in models]
     colors = [MODEL_COLORS.get(model.key, "#999999") for model in models]
 
-    for ax, task in zip(axes_flat, TASKS, strict=True):
+    for ax, task in zip(axes_flat, TASKS, strict=False):
         values = [scores[model.key].get(task.key) for model in models]
         heights = [float(value) if value is not None and math.isfinite(float(value)) else np.nan for value in values]
         bars = ax.bar(x, heights, color=colors, alpha=0.88, width=0.74)
@@ -345,6 +342,9 @@ def plot_task_panel(
                     fontsize=10,
                     color="#777777",
                 )
+
+    for ax in axes_flat[len(TASKS) :]:
+        ax.axis("off")
 
     fig.suptitle(
         "Quality-targeted Evaluation: Primary Metric by Task",

@@ -1,6 +1,6 @@
 """Validate complete JSON outputs against task schemas without value coercion.
 
-Optional enum recovery for task5/task10 is recorded separately from strict parsing."""
+Optional enum recovery for M4-03/M5-02 is recorded separately from strict parsing."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ import math
 import re
 from typing import Any
 
-SCHEMA_VERSION = "clinmaia-12task-output-en-v2"
-DATA_PROMPT_VERSION = "clinmaia-twelve-task-en-v2.0.0"
+SCHEMA_VERSION = "clinmaia-task-output-en-v2"
+DATA_PROMPT_VERSION = "clinmaia-task-en-v2.0.0"
 JSON_SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema"
 
 
@@ -34,18 +34,18 @@ def _object_schema(properties: dict[str, dict[str, Any]], required: list[str]) -
 
 # get_task_json_schema returns a copy for backends that modify their schema.
 TASK_JSON_SCHEMAS: dict[str, dict[str, Any]] = {
-    "task1": _object_schema(
+    "M1-04": _object_schema(
         {"target_sbp": {"type": "number"}, "target_dbp": {"type": "number"}},
         ["target_sbp", "target_dbp"],
     ),
-    "task2": _object_schema(
+    "M1-02": _object_schema(
         {
             "predicted_glucose": {"type": "number"},
             "need_insulin_start": {"type": "integer", "enum": [0, 1]},
         },
         ["predicted_glucose", "need_insulin_start"],
     ),
-    "task3": _object_schema(
+    "M3-02": _object_schema(
         {
             "target_bpd": {"type": "number"},
             "target_hc": {"type": "number"},
@@ -54,19 +54,19 @@ TASK_JSON_SCHEMAS: dict[str, dict[str, Any]] = {
         },
         ["target_bpd", "target_hc", "target_ac", "target_fl"],
     ),
-    "task4": _object_schema(
+    "M3-03": _object_schema(
         {"target_sd": {"type": "number"}, "target_pi": {"type": "number"}},
         ["target_sd", "target_pi"],
     ),
-    "task5": _object_schema(
+    "M4-03": _object_schema(
         {"ctg_grade": {"type": "string", "enum": ["Category I", "Category II", "Category III"]}},
         ["ctg_grade"],
     ),
-    "task6": _object_schema(
+    "M4-04": _object_schema(
         {"target_ph": {"type": "number", "minimum": 6.8, "maximum": 7.5}},
         ["target_ph"],
     ),
-    "task7": _object_schema(
+    "M4-01": _object_schema(
         {
             "delivery_outcome_type": {
                 "type": "string",
@@ -75,29 +75,21 @@ TASK_JSON_SCHEMAS: dict[str, dict[str, Any]] = {
         },
         ["delivery_outcome_type"],
     ),
-    "task8": _object_schema(
+    "M4-07": _object_schema(
         {"next_bleeding_amount_ml": {"type": "number"}},
         ["next_bleeding_amount_ml"],
     ),
-    "task9": _object_schema(
+    "M5-01": _object_schema(
         {"apgar_1m": {"type": "number", "minimum": 0, "maximum": 10}},
         ["apgar_1m"],
     ),
-    "task10": _object_schema(
+    "M5-02": _object_schema(
         {"asphyxia_risk_label": {"type": "string", "enum": ["negative", "positive"]}},
         ["asphyxia_risk_label"],
     ),
-    "task11": _object_schema(
+    "M5-04": _object_schema(
         {"next_bilirubin": {"type": "number"}},
         ["next_bilirubin"],
-    ),
-    "task12": _object_schema(
-        {
-            "target_weight_kg": {"type": "number"},
-            "target_length_height_cm": {"type": "number"},
-            "target_head_circumference_cm": {"type": "number"},
-        },
-        ["target_weight_kg", "target_length_height_cm", "target_head_circumference_cm"],
     ),
 }
 
@@ -110,7 +102,7 @@ def row_output_schema_version(row: dict[str, Any]) -> str:
             canonical_schema_version(declared)
     for declared in (row.get("prompt_version"), metadata.get("prompt_version")):
         if declared is not None and declared != DATA_PROMPT_VERSION:
-            raise ValueError(f"Unsupported twelve-task prompt version: {declared!r}")
+            raise ValueError(f"Unsupported task prompt version: {declared!r}")
     return SCHEMA_VERSION
 
 
@@ -231,8 +223,8 @@ def parse_strict_prediction(task_key: str, raw_text: str, *, schema_version: str
 
 
 _BARE_ENUM_RECOVERY: dict[str, str] = {
-    "task5": "ctg_grade",
-    "task10": "asphyxia_risk_label",
+    "M4-03": "ctg_grade",
+    "M5-02": "asphyxia_risk_label",
 }
 
 
@@ -275,7 +267,7 @@ def recover_bare_enum_prediction(
         raise StructuredOutputError(
             task_key,
             "recovery_not_supported",
-            "bare-enum recovery is available only for task5 and task10",
+            "bare-enum recovery is available only for M4-03 and M5-02",
         )
     if not isinstance(raw_text, str):
         raise StructuredOutputError(task_key, "non_string_output", "raw model output must be text")

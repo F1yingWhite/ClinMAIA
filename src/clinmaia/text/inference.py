@@ -26,7 +26,7 @@ def structured_candidates(task):
         leaves = [pair[0] if bit else pair[1] for (bit, pair) in zip(bits, TASKS[task], strict=True)]
         answer = (
             {"lactation_management": leaves}
-            if task == "task8_lactation"
+            if task == "M5-05"
             else {"preterm_feeding": leaves[:3], "gut_microbiota": [leaves[3]]}
         )
         result.append((bits, json.dumps(answer, ensure_ascii=False, separators=(",", ":"))))

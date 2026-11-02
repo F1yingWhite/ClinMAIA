@@ -2,11 +2,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 BINARY_LABELS = {
-    "task2_1": ("Gestational diabetes mellitus", "No gestational diabetes mellitus"),
-    "task3_1": ("Immune or infectious disease", "No immune or infectious disease"),
-    "task4_1": ("Critical illness or thrombosis risk", "No critical illness or thrombosis risk"),
-    "task17_1": ("Conversion to caesarean delivery", "Normal delivery"),
-    "task20_1": ("Postpartum haemorrhage", "No postpartum haemorrhage"),
+    "M1-01": ("Gestational diabetes mellitus", "No gestational diabetes mellitus"),
+    "M1-06": ("Immune or infectious disease", "No immune or infectious disease"),
+    "M1-07": ("Critical illness or thrombosis risk", "No critical illness or thrombosis risk"),
+    "M4-01": ("Conversion to caesarean delivery", "Normal delivery"),
+    "M4-05": ("Postpartum haemorrhage", "No postpartum haemorrhage"),
 }
 
 SOURCE_LABEL_ALIASES = {
@@ -50,14 +50,14 @@ TASK_INSTRUCTIONS = {
         + ". Return only the label itself, without analysis, explanation, evidence, Markdown or JSON."
         for task, labels in BINARY_LABELS.items()
     },
-    "task8_lactation": (
+    "M5-05": (
         "Perform multilabel classification. Choose exactly one label from each pair: "
         "Hypoglycaemia/No hypoglycaemia; Jaundice/No jaundice; "
         "Neonatal feeding problem/No neonatal feeding problem. "
         'Return only JSON with the key "lactation_management" and an array of the three selected labels in that order. '
         "Do not invent labels or return input fields, gestational age, weight, risk factors or explanations."
     ),
-    "task8_preterm_gut": (
+    "M5-06": (
         "Perform multilabel classification. Choose exactly one label from each pair: "
         "Preterm infant/No preterm infant; Low-birthweight infant/No low-birthweight infant; "
         "Feeding intolerance/No feeding intolerance; Necrotising enterocolitis/No necrotising enterocolitis. "
@@ -68,37 +68,33 @@ TASK_INSTRUCTIONS = {
 }
 
 
-def resolve_text_task(sample):
-    """Resolve task declarations, falling back to instruction text."""
-    metadata = sample.get("metadata") or {}
-    declared = {
-        value
-        for source in (sample, metadata)
-        for key in ("task", "task_key", "task_id")
-        if isinstance((value := source.get(key)), str) and value in TASK_INSTRUCTIONS
-    }
-    if len(declared) == 1:
-        return next(iter(declared))
-    if len(declared) > 1:
-        raise ValueError("Conflicting text task declarations")
-    instruction = str(sample.get("instruction", "")).strip()
-    exact = [task for task, text in TASK_INSTRUCTIONS.items() if instruction == text]
-    if exact:
-        return exact[0]
-    instruction = instruction.casefold()
-    markers = {
-        "task2_1": ("妊娠期糖尿病", "gestational diabetes", "gdm"),
-        "task3_1": ("免疫感染", "免疫或感染", "immune or infectious"),
-        "task4_1": ("危重症", "血栓风险", "critical illness", "thrombosis risk"),
-        "task8_lactation": ("泌乳管理", "新生儿喂养问题", "lactation", "neonatal feeding problem"),
-        "task8_preterm_gut": ("早产儿喂养", "肠道微生态", "preterm feeding", "gut microbiota", "gut_microbiota"),
-        "task17_1": ("顺转剖", "正常分娩", "试产", "conversion to caesarean", "normal delivery", "trial of labour"),
-        "task20_1": ("产后出血", "pph", "postpartum haemorrhage"),
-    }
-    candidates = {task for task, terms in markers.items() if any(term in instruction for term in terms)}
-    if len(candidates) != 1:
-        raise ValueError("English text prompts require one known task declared by routing or instruction")
-    return next(iter(candidates))
+def resolve_text_task(sample, *, expected=None):
+    """Validate an explicit paper task ID against any command-level selection."""
+    if not isinstance(sample, dict):
+        raise ValueError("Text record must be an object")
+    metadata = sample.get("metadata")
+    if metadata is None:
+        metadata = {}
+    if not isinstance(metadata, dict):
+        raise ValueError("Text task metadata must be an object")
+    declared = set()
+    if expected is not None:
+        if expected not in TASK_INSTRUCTIONS:
+            raise ValueError(f"Unsupported text task ID: {expected!r}")
+        declared.add(expected)
+    for source in (sample, metadata):
+        for key in ("task", "task_key", "task_id"):
+            if key not in source:
+                continue
+            value = source[key]
+            if not isinstance(value, str) or value not in TASK_INSTRUCTIONS:
+                raise ValueError(f"Unsupported text task ID in {key}: {value!r}")
+            declared.add(value)
+    if not declared:
+        raise ValueError("Text records require an explicit paper task ID")
+    if len(declared) != 1:
+        raise ValueError("Conflicting text task IDs")
+    return next(iter(declared))
 
 
 def english_source_labels(value):

@@ -1,4 +1,4 @@
-"""Twelve-task output recovery, normalization and numeric bounds."""
+"""Task output recovery, normalization and numeric bounds."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from clinmaia.evaluation.structured_outputs import (
     recover_bare_enum_prediction,
     validate_prediction_payload,
 )
-from clinmaia.evaluation.twelve_task.contracts import TASK_TARGET_FIELDS
+from clinmaia.evaluation.task_outputs.contracts import TASK_TARGET_FIELDS
 
 
 def repair_json_candidate(candidate: str) -> str:
@@ -59,26 +59,25 @@ def validate_prediction(task_key: str, pred: dict[str, Any]) -> dict[str, Any]:
     if not prediction_has_signal(task_key, pred):
         raise ValueError(f"No usable prediction fields for {task_key}: {pred!r}")
     if task_key in {
-        "task1",
-        "task2",
-        "task3",
-        "task4",
-        "task6",
-        "task8",
-        "task9",
-        "task11",
-        "task12",
+        "M1-04",
+        "M1-02",
+        "M3-02",
+        "M3-03",
+        "M4-04",
+        "M4-07",
+        "M5-01",
+        "M5-04",
     }:
         missing = [key for key in TASK_TARGET_FIELDS[task_key] if pred.get(key) is None or pred.get(key) == ""]
         if missing:
             raise ValueError(f"Missing required prediction fields for {task_key}: {missing}; pred={pred!r}")
-    if task_key == "task6":
+    if task_key == "M4-04":
         value = pred.get("target_ph")
         if value is None:
             raise ValueError("Invalid target_ph null")
         if not 6.80 <= float(value) <= 7.50:
             raise ValueError(f"Invalid target_ph outside 6.80-7.50: {value!r}")
-    if task_key == "task9":
+    if task_key == "M5-01":
         value = pred.get("apgar_1m")
         if value is not None and not 0 <= float(value) <= 10:
             raise ValueError(f"Invalid apgar_1m outside 0-10: {value!r}")
@@ -296,48 +295,42 @@ def normalize_risk_label(value: Any) -> str:
 
 
 def normalize_prediction(task_key: str, pred: dict[str, Any]) -> dict[str, Any]:
-    if task_key == "task1":
+    if task_key == "M1-04":
         return {
             "target_sbp": safe_float(pred.get("target_sbp")),
             "target_dbp": safe_float(pred.get("target_dbp")),
         }
-    if task_key == "task2":
+    if task_key == "M1-02":
         return {
             "predicted_glucose": safe_float(pred.get("predicted_glucose")),
             "need_insulin_start": safe_int_label(pred.get("need_insulin_start")),
         }
-    if task_key == "task3":
+    if task_key == "M3-02":
         return {
             "target_bpd": safe_float(pred.get("target_bpd")),
             "target_hc": safe_float(pred.get("target_hc")),
             "target_ac": safe_float(pred.get("target_ac")),
             "target_fl": safe_float(pred.get("target_fl")),
         }
-    if task_key == "task4":
+    if task_key == "M3-03":
         return {
             "target_sd": safe_float(pred.get("target_sd")),
             "target_pi": safe_float(pred.get("target_pi")),
         }
-    if task_key == "task5":
+    if task_key == "M4-03":
         return {"ctg_grade": normalize_ctg_grade(pred.get("ctg_grade", pred.get("label", "")))}
-    if task_key == "task6":
+    if task_key == "M4-04":
         return {"target_ph": safe_float(pred.get("target_ph"))}
-    if task_key == "task7":
+    if task_key == "M4-01":
         return {"delivery_outcome_type": normalize_delivery_outcome(pred.get("delivery_outcome_type"))}
-    if task_key == "task8":
+    if task_key == "M4-07":
         return {"next_bleeding_amount_ml": safe_float(pred.get("next_bleeding_amount_ml"))}
-    if task_key == "task9":
+    if task_key == "M5-01":
         return {"apgar_1m": safe_float(pred.get("apgar_1m"))}
-    if task_key == "task10":
+    if task_key == "M5-02":
         return {"asphyxia_risk_label": normalize_risk_label(pred.get("asphyxia_risk_label"))}
-    if task_key == "task11":
+    if task_key == "M5-04":
         return {"next_bilirubin": safe_float(pred.get("next_bilirubin"))}
-    if task_key == "task12":
-        return {
-            "target_weight_kg": safe_float(pred.get("target_weight_kg")),
-            "target_length_height_cm": safe_float(pred.get("target_length_height_cm")),
-            "target_head_circumference_cm": safe_float(pred.get("target_head_circumference_cm")),
-        }
     raise ValueError(f"Unsupported task {task_key}")
 
 

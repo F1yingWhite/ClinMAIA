@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from clinmaia.config import find_repository_root as find_repo_root
+from clinmaia.constants import TASK_KEYS
 
 np: Any
 plt: Any
@@ -34,33 +35,31 @@ COVERAGE_THRESHOLD = 0.8
 MIN_VALID_SCORE = 0.2
 
 TASK_LABELS = {
-    "task1": "T1 BP",
-    "task2": "T2 Insulin",
-    "task3": "T3 Growth",
-    "task4": "T4 UA Flow",
-    "task5": "T5 CTG",
-    "task6": "T6 Acidosis",
-    "task7": "T7 Delivery",
-    "task8": "T8 Bleeding",
-    "task9": "T9 Apgar",
-    "task10": "T10 Asphyxia",
-    "task11": "T11 Bilirubin",
-    "task12": "T12 Child Growth",
+    "M1-04": "M1-04 BP",
+    "M1-02": "M1-02 Insulin",
+    "M3-02": "M3-02 Growth",
+    "M3-03": "M3-03 UA Flow",
+    "M4-03": "M4-03 CTG",
+    "M4-04": "M4-04 Acidosis",
+    "M4-01": "M4-01 Delivery",
+    "M4-07": "M4-07 Bleeding",
+    "M5-01": "M5-01 Apgar",
+    "M5-02": "M5-02 Asphyxia",
+    "M5-04": "M5-04 Bilirubin",
 }
 
 TASK_METRIC_LABELS = {
-    "task1": "Avg R2",
-    "task2": "F1",
-    "task3": "Avg R2",
-    "task4": "Avg R2",
-    "task5": "Macro-F1",
-    "task6": "pH MAE",
-    "task7": "Macro-F1",
-    "task8": "Bleeding MAE",
-    "task9": "Apgar MAE",
-    "task10": "Macro-F1",
-    "task11": "Bilirubin MAE",
-    "task12": "Avg R2",
+    "M1-04": "Avg R2",
+    "M1-02": "F1",
+    "M3-02": "Avg R2",
+    "M3-03": "Avg R2",
+    "M4-03": "Macro-F1",
+    "M4-04": "pH MAE",
+    "M4-01": "Macro-F1",
+    "M4-07": "Bleeding MAE",
+    "M5-01": "Apgar MAE",
+    "M5-02": "Macro-F1",
+    "M5-04": "Bilirubin MAE",
 }
 
 
@@ -94,21 +93,23 @@ def read_metric_table(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
         rows: list[dict[str, Any]] = []
         for row in reader:
             task_key = row["task"]
+            if task_key not in TASK_KEYS:
+                raise ValueError(f"Unknown task ID in {path}: {task_key!r}")
             rows.append(
                 {
                     "task": task_key,
-                    "label": TASK_LABELS.get(task_key, task_key),
+                    "label": TASK_LABELS[task_key],
                     "metric": row["metric"],
                     "direction": "low" if "低" in row["direction"] else "high",
                     "values": {model: safe_float(row.get(model)) for model in model_names},
                 }
             )
-    rows.sort(key=lambda item: int(str(item["task"]).replace("task", "")))
+    rows.sort(key=lambda item: TASK_KEYS.index(item["task"]))
     return rows, model_names
 
 
 def read_coverages(parse_csv: Path, model_names: list[str]) -> dict[str, dict[str, float]]:
-    coverages = {model: {f"task{i}": 1.0 for i in range(1, 13)} for model in model_names}
+    coverages = {model: dict.fromkeys(TASK_KEYS, 1.0) for model in model_names}
     if not parse_csv.exists():
         return coverages
 
@@ -125,6 +126,8 @@ def read_coverages(parse_csv: Path, model_names: list[str]) -> dict[str, dict[st
                 data = json.load(jf)
             model_result = next(iter(data.get("model_results", {}).values()), {})
             for task_key, task_data in model_result.get("tasks", {}).items():
+                if task_key not in TASK_KEYS:
+                    raise ValueError(f"Unknown task ID in {path}: {task_key!r}")
                 requested = float(task_data.get("requested_samples") or 0)
                 successful = float(task_data.get("successful_samples") or 0)
                 coverages[model][task_key] = successful / requested if requested > 0 else 0.0

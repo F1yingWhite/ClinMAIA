@@ -47,6 +47,8 @@ def load_feature_files(
         if not isinstance(loaded, list) or any(not isinstance(row, dict) for row in loaded):
             raise ValueError(f"Expected feature record objects: {path}")
         for number, row in enumerate(loaded, 1):
+            if row.get("task") not in {"M4-03", "M5-01"}:
+                raise ValueError(f"Feature record {number} must use task ID M4-03 or M5-01: {path}")
             records.append({**row, "feature_source": str(path.resolve()), "feature_record_number": number})
     if center is not None:
         records = [row for row in records if row["center"] == center]
@@ -105,7 +107,9 @@ class FeatureDataset(Dataset):
 
 
 def class_weights(task: str, records: list[dict[str, Any]], device: torch.device) -> torch.Tensor:
-    if task == "task5":
+    if task not in {"M4-03", "M5-01"}:
+        raise ValueError("CTG training requires task ID M4-03 or M5-01")
+    if task == "M4-03":
         targets = torch.tensor([int(row["target"]) for row in records])
         count = torch.bincount(targets, minlength=3).float()
     else:
@@ -116,6 +120,8 @@ def class_weights(task: str, records: list[dict[str, Any]], device: torch.device
 
 
 def train_epoch(model, loader, optimizer, weights, task, device):
+    if task not in {"M4-03", "M5-01"}:
+        raise ValueError("CTG training requires task ID M4-03 or M5-01")
     model.train()
     running = 0.0
     for batch in loader:
@@ -130,7 +136,7 @@ def train_epoch(model, loader, optimizer, weights, task, device):
             output = model(features, mask, metadata)
             loss = (
                 ctg_grade_loss(output, target.long(), weights)
-                if task == "task5"
+                if task == "M4-03"
                 else apgar_loss(output, target.float(), weights)
             )
         loss.backward()
@@ -141,6 +147,8 @@ def train_epoch(model, loader, optimizer, weights, task, device):
 
 
 def train(args: argparse.Namespace) -> None:
+    if args.task not in {"M4-03", "M5-01"}:
+        raise ValueError("CTG training requires task ID M4-03 or M5-01")
     if args.epochs < 1 or args.batch_size < 1 or args.patience < 1 or args.learning_rate <= 0:
         raise ValueError("Epochs, batch size, patience and learning rate must be positive")
     outputs = [args.output, args.output.with_suffix(".json"), args.output.with_suffix(".validation_probabilities.json")]
@@ -159,18 +167,18 @@ def train(args: argparse.Namespace) -> None:
         raise ValueError("Fitting only accepts train and validation partitions")
     if {row["patient_id"] for row in train_records} & {row["patient_id"] for row in validation_records}:
         raise ValueError("Training and validation share patients")
-    maximum = 2 if args.task == "task5" else 10
+    maximum = 2 if args.task == "M4-03" else 10
     for row in train_records + validation_records:
         target = row.get("target")
         if isinstance(target, bool) or not isinstance(target, (int, float)) or target not in range(maximum + 1):
             raise ValueError("Missing or invalid task target in feature record")
-        if row.get("task", args.task) != args.task:
+        if row["task"] != args.task:
             raise ValueError("Feature record belongs to a different task")
     mean, std = fit_metadata(train_records)
     apply_metadata(train_records, mean, std)
     apply_metadata(validation_records, mean, std)
     rare = []
-    if args.task == "task5":
+    if args.task == "M4-03":
         rare = [i for i, row in enumerate(train_records) if int(row["target"]) == 2] * 3
     else:
         rare = [i for i, row in enumerate(train_records) if row["target"] < 10] * 2
@@ -184,7 +192,7 @@ def train(args: argparse.Namespace) -> None:
         pin_memory=True,
     )
     config = ModelConfig(metadata_dim=6, dropout=args.dropout)
-    model = (CTGGradeMIL(config) if args.task == "task5" else CTGApgarOrdinalMIL(config)).to(args.device)
+    model = (CTGGradeMIL(config) if args.task == "M4-03" else CTGApgarOrdinalMIL(config)).to(args.device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay)
     weights = class_weights(args.task, train_records, torch.device(args.device))
     best: tuple[float, int, dict[str, torch.Tensor], dict[str, Any]] | None = None
@@ -194,7 +202,7 @@ def train(args: argparse.Namespace) -> None:
         metrics, validation_outputs = evaluate_records(
             model, validation_records, args.task, args.device, args.batch_size
         )
-        if args.task == "task5":
+        if args.task == "M4-03":
             score = metrics["macro_f1"]
         else:
             calibrated, calibration = calibrate_apgar_outputs(validation_outputs)
@@ -261,6 +269,8 @@ def train(args: argparse.Namespace) -> None:
 def evaluate_records(
     model: torch.nn.Module, records: list[dict[str, Any]], task: str, device: str, batch_size: int
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    if task not in {"M4-03", "M5-01"}:
+        raise ValueError("CTG evaluation requires task ID M4-03 or M5-01")
     loader = DataLoader(
         FeatureDataset(records), batch_size=batch_size, shuffle=False, collate_fn=collate_feature_records
     )
@@ -276,7 +286,7 @@ def evaluate_records(
                     batch["features"].to(device), batch["page_mask"].to(device), batch["metadata"].to(device)
                 )
             for index, sample_id in enumerate(batch["sample_id"]):
-                if task == "task5":
+                if task == "M4-03":
                     probabilities = result["probabilities"][index].float().cpu().tolist()
                     outputs.append(
                         {
@@ -302,9 +312,11 @@ def evaluate_records(
 
 
 def score_outputs(task: str, outputs: list[dict[str, Any]]) -> dict[str, Any]:
+    if task not in {"M4-03", "M5-01"}:
+        raise ValueError("CTG scoring requires task ID M4-03 or M5-01")
     truth = np.array([row["truth"] for row in outputs])
     prediction = np.array([row["prediction"] for row in outputs])
-    if task == "task5":
+    if task == "M4-03":
         return {
             "n": len(outputs),
             "accuracy": float(accuracy_score(truth, prediction)),
@@ -399,7 +411,7 @@ def parser():
     result = argparse.ArgumentParser()
     sub = result.add_subparsers(dest="command", required=True)
     fit = sub.add_parser("train")
-    fit.add_argument("--task", choices=("task5", "task9"), required=True)
+    fit.add_argument("--task", choices=("M4-03", "M5-01"), required=True)
     fit.add_argument("--train-features", type=Path, nargs="+", required=True)
     fit.add_argument("--validation-features", type=Path, nargs="+", required=True)
     fit.add_argument("--train-center", default="zhejiang")

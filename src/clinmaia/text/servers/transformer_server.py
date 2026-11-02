@@ -19,7 +19,9 @@ def predictor():
 
 def predict(task: str, rows: list[dict]) -> dict:
     from clinmaia.text.inference import score_rows
+    from clinmaia.text.io import validate_inference_rows
 
+    validate_inference_rows(rows, task)
     with redirect_stdout(sys.stderr):
         model, processor, tokenizer = predictor()
         return {"task": task, "results": score_rows(rows, task, model, processor, tokenizer)}

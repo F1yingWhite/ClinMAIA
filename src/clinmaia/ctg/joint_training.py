@@ -44,7 +44,7 @@ def train(args):
         raise ValueError("Batch size and epochs must be positive")
     if args.output.exists():
         raise FileExistsError("Use a new training output directory")
-    records = read_records(args.records, ("task5", "task9"))
+    records = read_records(args.records, ("M4-03", "M5-01"))
     source_features = read_page_array(args.feature_array, records)
     if source_features.shape[1] != 33:
         raise ValueError("The joint model requires 33 tokens per page")
@@ -56,21 +56,21 @@ def train(args):
     np.random.seed(args.seed)
     torch.backends.cuda.matmul.allow_tf32 = True
     features = torch.tensor(np.array(source_features), device="cuda")
-    targets = {task: [row for row in records if row["task"] == task] for task in ("task5", "task9")}
+    targets = {task: [row for row in records if row["task"] == task] for task in ("M4-03", "M5-01")}
     model = JointCTGApgar().cuda()
     optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4, weight_decay=0.03, fused=True)
     counts = {
         t: torch.bincount(
             torch.tensor([int(record["target"]) for record in targets[t] if record["split"] == "train"]),
-            minlength=3 if t == "task5" else 11,
+            minlength=3 if t == "M4-03" else 11,
         )
         .float()
         .cuda()
         for t in targets
     }
     weights = {
-        "task5": (counts["task5"].sum() / counts["task5"].clamp_min(1)).pow(0.5),
-        "task9": (counts["task9"].sum() / counts["task9"].clamp_min(1)).pow(0.3),
+        "M4-03": (counts["M4-03"].sum() / counts["M4-03"].clamp_min(1)).pow(0.5),
+        "M5-01": (counts["M5-01"].sum() / counts["M5-01"].clamp_min(1)).pow(0.3),
     }
     for w in weights.values():
         w /= w.mean()
@@ -86,8 +86,8 @@ def train(args):
     start = time.time()
     config = {
         **{name: str(value) if isinstance(value, Path) else value for name, value in vars(args).items()},
-        "task5_train": sum(record["split"] == "train" for record in targets["task5"]),
-        "task9_train": sum(record["split"] == "train" for record in targets["task9"]),
+        "M4-03_train": sum(record["split"] == "train" for record in targets["M4-03"]),
+        "M5-01_train": sum(record["split"] == "train" for record in targets["M5-01"]),
         "parameters": sum(p.numel() for p in model.parameters()),
         "apgar_balance_exponent": 0.3,
         "gpu": os.environ.get("CUDA_VISIBLE_DEVICES"),
@@ -95,7 +95,7 @@ def train(args):
     (output / "config.json").write_text(json.dumps(config, indent=2))
     for epoch in range(1, args.epochs + 1):
         model.train()
-        jobs = [(t, b) for t in ["task5", "task9"] for b in batches(t, "train", True)]
+        jobs = [(t, b) for t in ["M4-03", "M5-01"] for b in batches(t, "train", True)]
         np.random.shuffle(jobs)
         total = torch.zeros((), device="cuda")
         n = 0
@@ -115,14 +115,14 @@ def train(args):
         val = []
         probabilities = []
         with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
-            for batch_records in batches("task9", "validation"):
+            for batch_records in batches("M5-01", "validation"):
                 val.extend(batch_records)
                 probabilities.append(
-                    forward_batch(model, features, batch_records, "task9").float().softmax(-1).cpu().numpy()
+                    forward_batch(model, features, batch_records, "M5-01").float().softmax(-1).cpu().numpy()
                 )
         probabilities = np.concatenate(probabilities)
         truth = np.array([record["target"] for record in val])
-        choices = [(metrics(truth, probabilities, "task9", rule), rule) for rule in ["median", "mean"]]
+        choices = [(metrics(truth, probabilities, "M5-01", rule), rule) for rule in ["median", "mean"]]
         validation_metrics, rule = min(choices, key=lambda x: x[0]["mae"])
         record = {
             "epoch": epoch,

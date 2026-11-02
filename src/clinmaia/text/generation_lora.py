@@ -22,7 +22,7 @@ from clinmaia.text.io import (
     validate_inference_rows,
 )
 
-DEFAULT_TASKS = ["task2_1", "task3_1", "task4_1", "task8_lactation", "task8_preterm_gut", "task17_1", "task20_1"]
+DEFAULT_TASKS = ["M1-01", "M1-06", "M1-07", "M5-05", "M5-06", "M4-01", "M4-05"]
 
 
 def resolve_task_file(data_dir: Path, task: str) -> Path:
@@ -39,9 +39,9 @@ def resolve_task_file(data_dir: Path, task: str) -> Path:
 
 
 def task_max_new_tokens(task: str, default: int) -> int:
-    if task in {"task2_1", "task3_1", "task4_1", "task17_1", "task20_1"}:
+    if task in {"M1-01", "M1-06", "M1-07", "M4-01", "M4-05"}:
         return min(default, 16)
-    if task in {"task8_lactation", "task8_preterm_gut"}:
+    if task in {"M5-05", "M5-06"}:
         return min(default, 96)
     return default
 
@@ -193,7 +193,7 @@ def parse_tasks(task_selection: str) -> list[str]:
         return DEFAULT_TASKS
     tasks = [task.strip() for task in task_selection.split(",") if task.strip()]
     if not tasks or any(task not in TASK_INSTRUCTIONS for task in tasks):
-        raise ValueError("Select supported text task names from the English catalogue")
+        raise ValueError("Select supported paper task IDs")
     return tasks
 
 

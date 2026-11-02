@@ -9,15 +9,17 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
-TASK_ORDER = ["task2_1", "task3_1", "task4_1", "task8_lactation", "task8_preterm_gut", "task17_1", "task20_1"]
+from clinmaia.text.config import resolve_text_task
+
+TASK_ORDER = ["M1-01", "M1-06", "M1-07", "M5-05", "M5-06", "M4-01", "M4-05"]
 TASK_NAMES = {
-    "task2_1": "Gestational diabetes classification",
-    "task3_1": "Immune or infectious disease classification",
-    "task4_1": "Critical illness or thrombosis risk classification",
-    "task8_lactation": "Lactation-related neonatal outcomes",
-    "task8_preterm_gut": "Preterm feeding and gut microbiota outcomes",
-    "task17_1": "Trial-of-labour outcome and conversion to caesarean prediction",
-    "task20_1": "Postpartum haemorrhage prediction",
+    "M1-01": "Gestational diabetes classification",
+    "M1-06": "Immune or infectious disease classification",
+    "M1-07": "Critical illness or thrombosis risk classification",
+    "M5-05": "Lactation-related neonatal outcomes",
+    "M5-06": "Preterm feeding and gut microbiota outcomes",
+    "M4-01": "Trial-of-labour outcome and conversion to caesarean prediction",
+    "M4-05": "Postpartum haemorrhage prediction",
 }
 
 
@@ -56,60 +58,6 @@ def leaf_labels(obj: Any) -> list[str]:
         if s:
             labels.append(s)
     return sorted(set(labels))
-
-
-def infer_task(row: dict[str, Any]) -> str:
-    inst = str(row.get("instruction", ""))
-    out = normalize_output(row.get("output"))
-    blob = inst + "\n" + out
-    english = blob.casefold()
-    if "妊娠期糖尿病" in blob or "GDM" in blob or "gestational diabetes" in english:
-        return "task2_1"
-    if ("免疫" in blob and ("感染" in blob or "TORCH" in blob)) or "immune or infectious" in english:
-        return "task3_1"
-    if (
-        "危重症" in blob
-        or "血栓风险" in blob
-        or ("血栓" in blob and "风险" in blob)
-        or "critical illness or thrombosis" in english
-    ):
-        return "task4_1"
-    if (
-        "泌乳管理" in blob
-        or "新生儿喂养问题" in blob
-        or "lactation" in english
-        or "neonatal feeding problem" in english
-    ):
-        return "task8_lactation"
-    if (
-        "早产儿喂养" in blob
-        or "肠道微生态" in blob
-        or "坏死性小肠结肠炎" in blob
-        or "喂养不耐受" in blob
-        or any(
-            term in english
-            for term in (
-                "preterm feeding",
-                "preterm_feeding",
-                "gut microbiota",
-                "gut_microbiota",
-                "necrotising enterocolitis",
-                "feeding intolerance",
-            )
-        )
-    ):
-        return "task8_preterm_gut"
-    if (
-        "顺转剖" in blob
-        or "正常分娩" in blob
-        or "试产" in blob
-        or "caesarean delivery" in english
-        or "normal delivery" in english
-    ):
-        return "task17_1"
-    if "产后出血" in blob or "PPH" in blob or "postpartum haemorrhage" in english:
-        return "task20_1"
-    return "unknown"
 
 
 def main() -> int:
@@ -154,7 +102,10 @@ def main() -> int:
             except (json.JSONDecodeError, UnicodeDecodeError):
                 bad_lines += 1
                 continue
-            task = infer_task(row)
+            try:
+                task = resolve_text_task(row)
+            except ValueError as exc:
+                raise ValueError(f"{in_path}:byte={offset}: {exc}") from exc
             out = normalize_output(row.get("output"))
             leaves = leaf_labels(maybe_load_json(row.get("output"))) or [out]
             task_counts[task] += 1
@@ -229,7 +180,7 @@ def main() -> int:
             line = fin.readline()
             fout.write(line)
             row = json.loads(line.decode("utf-8"))
-            task = infer_task(row)
+            task = resolve_text_task(row)
             out = normalize_output(row.get("output"))
             per_exact_after[task][out] += 1
     report = {
@@ -248,7 +199,7 @@ def main() -> int:
             "base_target": base_target,
             "max_task": max_task,
         },
-        "task_counts_before": {t: task_counts[t] for t in TASK_ORDER + ["unknown"]},
+        "task_counts_before": {t: task_counts[t] for t in TASK_ORDER},
         "task_counts_after": {t: per_task_after[t] for t in TASK_ORDER},
         "target_by_task": target_by_task,
         "exact_label_counts_before": {t: dict(exact_counts[t].most_common()) for t in TASK_ORDER},
@@ -270,9 +221,7 @@ def main() -> int:
     lines.append("## Processing rules")
     lines.append("")
     lines.append("1. Write a new file while preserving the original `train.jsonl`.")
-    lines.append(
-        "2. Identify seven tasks from instruction/output, then count task proportions and exact-output label proportions."
-    )
+    lines.append("2. Use explicit paper task IDs to count task proportions and exact-output label proportions.")
     lines.append(
         "3. Retain all samples from large tasks. Oversample smaller tasks towards `sqrt(current task count * largest task count)`, subject to a minimum target and repetition cap; task counts need not be equal."
     )

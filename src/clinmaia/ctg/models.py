@@ -247,6 +247,8 @@ class CurveEncoder(nn.Module):
 
 class CTGTaskMIL(nn.Module):
     def __init__(self, task, physical=False, dropout=0.25, tokens=33, hidden=256):
+        if task not in {"M4-03", "M5-01"}:
+            raise ValueError("CTG models require task ID M4-03 or M5-01")
         super().__init__()
         self.task = task
         self.physical = physical
@@ -255,8 +257,8 @@ class CTGTaskMIL(nn.Module):
             self.curve = CurveEncoder()
             self.curve_case = nn.Sequential(nn.LayerNorm(256), nn.Linear(256, 128), nn.GELU())
         dim = self.encoder.output_dim + (128 if physical else 0)
-        self.head = nn.Linear(dim, 2 if task == "task5" else 11)
-        if task == "task5":
+        self.head = nn.Linear(dim, 2 if task == "M4-03" else 11)
+        if task == "M4-03":
             self.page_head = nn.Linear(hidden, 2)
 
     def forward(self, features, mask, signal, metadata):
@@ -273,7 +275,7 @@ class CTGTaskMIL(nn.Module):
             maximum = encoded.masked_fill(~mask[..., None], -1e4).amax(1)
             bag = torch.cat([bag, self.curve_case(torch.cat([mean, maximum], 1))], 1)
         logits = self.head(bag)
-        if self.task == "task5":
+        if self.task == "M4-03":
             pl = self.page_head(pages).masked_fill(~mask[..., None], -1e4)
             logits = logits + torch.logsumexp(pl, 1) - mask.sum(1).clamp_min(1).log()[:, None]
             p2 = logits[:, 0].sigmoid()
@@ -292,5 +294,7 @@ class JointCTGApgar(nn.Module):
         self.apgar = nn.Linear(self.encoder.output_dim, 11)
 
     def forward(self, x, mask, metadata, task):
+        if task not in {"M4-03", "M5-01"}:
+            raise ValueError("CTG models require task ID M4-03 or M5-01")
         bag, _, _ = self.encoder(x, mask, metadata)
-        return (self.ctg if task == "task5" else self.apgar)(bag)
+        return (self.ctg if task == "M4-03" else self.apgar)(bag)

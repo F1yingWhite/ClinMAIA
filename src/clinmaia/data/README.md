@@ -4,6 +4,8 @@
 
 This package reads prepared records and converts reviewed JSONL into model inputs. Supply the records and referenced media required by the selected loader.
 
+Task identifiers use the paper's `Mx-xx` IDs, including values in `task`, `task_key` and `task_id` fields.
+
 To convert reviewed general-obstetrics views, set the input and output paths in [cfg/data/general_obstetrics.yaml](../../../cfg/data/general_obstetrics.yaml), then run from the project root:
 
 ```bash

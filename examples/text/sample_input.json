@@ -1,8 +1,9 @@
 {
   "data_type": "synthetic_example",
-  "task": "task2_1",
+  "task": "M1-01",
   "samples": [
     {
+      "task": "M1-01",
       "instruction": "Use laboratory results, gestational age and pregnancy information to determine whether gestational diabetes mellitus is present. Output only \"Gestational diabetes mellitus\" or \"No gestational diabetes mellitus\".",
       "input": "{\"laboratory_results\": {\"OGTT\": {\"fasting_glucose\": {\"result\": 4.5, \"unit\": \"mmol/L\"}}}, \"pregnancy_timing\": {\"gestational_age_weeks_at_examination\": 25}}",
       "output": "No gestational diabetes mellitus"

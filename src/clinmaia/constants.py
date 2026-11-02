@@ -1,14 +1,14 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Literal
 
 
 @dataclass(frozen=True)
 class TaskSpec:
-    """Unified specification for one of the 12 ClinMAIA clinical prediction tasks."""
+    """Clinical task prompts and output fields, indexed by the paper task ID."""
 
-    key: str
     task_id: str
     name: str
     prediction_type: Literal[
@@ -36,29 +36,8 @@ JSON_ONLY_SUFFIX = (
     "Every numeric field must contain a concrete value estimated from the input, even under uncertainty. "
 )
 
-# Current task-document IDs are authoritative. ``task1``--``task12`` remain
-# accepted only as compatibility routing keys for immutable historical data.
-LEGACY_TO_CANONICAL_TASK_ID: dict[str, str] = {
-    "task1": "M1-04",
-    "task2": "M1-02",
-    "task3": "M3-02",
-    "task4": "M3-03",
-    "task5": "M4-03",
-    "task6": "M4-04",
-    "task7": "M4-01",
-    "task8": "M4-07",
-    "task9": "M5-01",
-    "task10": "M5-02",
-    "task11": "M5-04",
-    "task12": "M5-07",
-}
-CANONICAL_TO_LEGACY_TASK_KEY: dict[str, str] = {
-    canonical_id: legacy_key for legacy_key, canonical_id in LEGACY_TO_CANONICAL_TASK_ID.items()
-}
-
 TASKS: dict[str, TaskSpec] = {
-    "task1": TaskSpec(
-        key="task1",
+    "M1-04": TaskSpec(
         task_id="M1-04",
         name="Blood pressure 24 hours after the first antihypertensive dose",
         prediction_type="regression",
@@ -72,8 +51,7 @@ TASKS: dict[str, TaskSpec] = {
         ),
         json_example='{"target_sbp": 135.0, "target_dbp": 82.0}',
     ),
-    "task2": TaskSpec(
-        key="task2",
+    "M1-02": TaskSpec(
         task_id="M1-02",
         name="Insulin initiation prediction",
         prediction_type="regression_classification",
@@ -87,8 +65,7 @@ TASKS: dict[str, TaskSpec] = {
         ),
         json_example='{"predicted_glucose": 5.6, "need_insulin_start": 0}',
     ),
-    "task3": TaskSpec(
-        key="task3",
+    "M3-02": TaskSpec(
         task_id="M3-02",
         name="Fetal growth follow-up prediction",
         prediction_type="multi_target_regression",
@@ -112,8 +89,7 @@ TASKS: dict[str, TaskSpec] = {
         ),
         json_example='{"target_bpd": 8.2, "target_hc": 30.0, "target_ac": 28.5, "target_fl": 6.2}',
     ),
-    "task4": TaskSpec(
-        key="task4",
+    "M3-03": TaskSpec(
         task_id="M3-03",
         name="Umbilical artery Doppler follow-up prediction",
         prediction_type="multi_target_regression",
@@ -127,8 +103,7 @@ TASKS: dict[str, TaskSpec] = {
         ),
         json_example='{"target_sd": 2.8, "target_pi": 0.95}',
     ),
-    "task5": TaskSpec(
-        key="task5",
+    "M4-03": TaskSpec(
         task_id="M4-03",
         name="CTG pattern classification",
         prediction_type="classification",
@@ -138,8 +113,7 @@ TASKS: dict[str, TaskSpec] = {
         extra_instructions="ctg_grade must be one of Category I, Category II or Category III.",
         json_example='{"ctg_grade": "Category II"}',
     ),
-    "task6": TaskSpec(
-        key="task6",
+    "M4-04": TaskSpec(
         task_id="M4-04",
         name="Fetal acidosis risk prediction",
         prediction_type="regression",
@@ -152,8 +126,7 @@ TASKS: dict[str, TaskSpec] = {
         ),
         json_example='{"target_ph": 7.25}',
     ),
-    "task7": TaskSpec(
-        key="task7",
+    "M4-01": TaskSpec(
         task_id="M4-01",
         name="Delivery outcome prediction",
         prediction_type="classification",
@@ -163,8 +136,7 @@ TASKS: dict[str, TaskSpec] = {
         extra_instructions=None,
         json_example='{"delivery_outcome_type": "Vaginal delivery"}',
     ),
-    "task8": TaskSpec(
-        key="task8",
+    "M4-07": TaskSpec(
         task_id="M4-07",
         name="Bleeding progression prediction",
         prediction_type="regression",
@@ -178,8 +150,7 @@ TASKS: dict[str, TaskSpec] = {
         ),
         json_example='{"next_bleeding_amount_ml": 300.0}',
     ),
-    "task9": TaskSpec(
-        key="task9",
+    "M5-01": TaskSpec(
         task_id="M5-01",
         name="Apgar score prediction",
         prediction_type="regression",
@@ -192,8 +163,7 @@ TASKS: dict[str, TaskSpec] = {
         ),
         json_example='{"apgar_1m": 8.0}',
     ),
-    "task10": TaskSpec(
-        key="task10",
+    "M5-02": TaskSpec(
         task_id="M5-02",
         name="Neonatal asphyxia risk prediction",
         prediction_type="classification",
@@ -203,8 +173,7 @@ TASKS: dict[str, TaskSpec] = {
         extra_instructions=None,
         json_example='{"asphyxia_risk_label": "negative"}',
     ),
-    "task11": TaskSpec(
-        key="task11",
+    "M5-04": TaskSpec(
         task_id="M5-04",
         name="Short-term total bilirubin trajectory prediction",
         prediction_type="regression",
@@ -218,60 +187,24 @@ TASKS: dict[str, TaskSpec] = {
         ),
         json_example='{"next_bilirubin": 145.0}',
     ),
-    "task12": TaskSpec(
-        key="task12",
-        task_id="M5-07",
-        name="Joint prediction of three child growth measures",
-        prediction_type="multi_target_regression",
-        instruction="Predict weight, length/height and head circumference at the next follow-up from child growth histories and the target age. Return only JSON.",
-        response_schema={
-            "target_weight_kg": "float",
-            "target_length_height_cm": "float",
-            "target_head_circumference_cm": "float",
-        },
-        target_fields=(
-            "target_weight_kg",
-            "target_length_height_cm",
-            "target_head_circumference_cm",
-        ),
-        extra_instructions=(
-            'Return exactly {"target_weight_kg": number, '
-            '"target_length_height_cm": number, "target_head_circumference_cm": number}.'
-            "All three fields must contain JSON numbers. Do not return null, None, NaN, empty strings, numeric strings, extra fields or explanations. "
-            "This task predicts child growth at follow-up, rather than adult height. "
-            "Use recent weight, length/height and head circumference measurements and the target age. For long histories, prioritise the latest three visits and the overall trend. "
-            "Preserve input units: kg for weight and cm for length/height and head circumference."
-        ),
-        json_example='{"target_weight_kg": 12.0, "target_length_height_cm": 85.0, "target_head_circumference_cm": 47.0}',
-    ),
 }
 
 TASK_KEYS: tuple[str, ...] = tuple(TASKS.keys())
-CANONICAL_TASK_IDS: tuple[str, ...] = tuple(LEGACY_TO_CANONICAL_TASK_ID[key] for key in TASK_KEYS)
 
 
-def legacy_task_key(task_identifier: str) -> str:
-    """Normalize a canonical task ID or historical alias to ``taskN``."""
+def validate_task_id(task_id: str) -> str:
+    """Require a task ID from the paper's 34-task inventory."""
+    if not isinstance(task_id, str) or re.fullmatch(r"M(?:[145]-0[1-7]|2-0[1-9]|3-0[1-4])", task_id) is None:
+        raise ValueError(f"Expected a paper task ID (Mx-xx), got {task_id!r}")
+    return task_id
 
-    task_identifier = task_identifier.strip()
-    if task_identifier in TASKS:
-        return task_identifier
+
+def get_task_spec(task_id: str) -> TaskSpec:
+    """Return the specification for a supported paper task ID."""
     try:
-        return CANONICAL_TO_LEGACY_TASK_KEY[task_identifier.upper()]
+        return TASKS[task_id]
     except KeyError as exc:
-        raise KeyError(f"Unknown task identifier: {task_identifier!r}") from exc
-
-
-def canonical_task_id(task_identifier: str) -> str:
-    """Return the authoritative M-series ID for a task identifier."""
-
-    return LEGACY_TO_CANONICAL_TASK_ID[legacy_task_key(task_identifier)]
-
-
-def get_task_spec(task_identifier: str) -> TaskSpec:
-    """Return the TaskSpec for a canonical ID or historical alias."""
-
-    return TASKS[legacy_task_key(task_identifier)]
+        raise KeyError(f"Unknown task ID: {task_id!r}") from exc
 
 
 def task_display_name(task_key: str) -> str:
@@ -299,15 +232,16 @@ def task_json_example(task_key: str) -> str | None:
 
 
 SOURCE_TASK_LABEL_ALIASES = {
-    "task5": {"I类": "Category I", "II类": "Category II", "III类": "Category III"},
-    "task7": {"阴道分娩": "Vaginal delivery", "剖宫产": "Caesarean delivery", "助产分娩": "Assisted vaginal delivery"},
-    "task10": {"阳性": "positive", "阴性": "negative"},
+    "M4-03": {"I类": "Category I", "II类": "Category II", "III类": "Category III"},
+    "M4-01": {"阴道分娩": "Vaginal delivery", "剖宫产": "Caesarean delivery", "助产分娩": "Assisted vaginal delivery"},
+    "M5-02": {"阳性": "positive", "阴性": "negative"},
 }
 
 
 def english_task_target(task_key: str, value):
     """Translate source categorical targets, preserving fields and numeric values."""
-    aliases = SOURCE_TASK_LABEL_ALIASES.get(legacy_task_key(task_key), {})
+    get_task_spec(task_key)
+    aliases = SOURCE_TASK_LABEL_ALIASES.get(task_key, {})
     if isinstance(value, dict):
         return {key: aliases.get(item, item) if isinstance(item, str) else item for key, item in value.items()}
     return aliases.get(value, value) if isinstance(value, str) else value

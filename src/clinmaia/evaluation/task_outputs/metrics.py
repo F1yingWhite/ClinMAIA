@@ -1,4 +1,4 @@
-"""Twelve-task metrics use successful outputs as their denominator.
+"""Task metrics use successful outputs as their denominator.
 
 The three-task protocol separately includes failures and continuous scores."""
 
@@ -99,51 +99,46 @@ def multiclass_metrics(records: list[dict[str, Any]], key: str, labels: list[str
 
 def compute_task_metrics(task_key: str, records: list[dict[str, Any]]) -> dict[str, Any]:
     metrics: dict[str, Any] = {"successful_samples": len(records)}
-    if task_key == "task1":
+    if task_key == "M1-04":
         metrics.update(regression_metrics(records, "target_sbp", "sbp"))
         metrics.update(regression_metrics(records, "target_dbp", "dbp"))
         return metrics
-    if task_key == "task2":
+    if task_key == "M1-02":
         metrics.update(regression_metrics(records, "predicted_glucose", "glucose"))
         metrics.update(binary_metrics(records, "need_insulin_start", "insulin_start"))
         return metrics
-    if task_key == "task3":
+    if task_key == "M3-02":
         metrics.update(regression_metrics(records, "target_bpd", "bpd"))
         metrics.update(regression_metrics(records, "target_hc", "hc"))
         metrics.update(regression_metrics(records, "target_ac", "ac"))
         metrics.update(regression_metrics(records, "target_fl", "fl"))
         return metrics
-    if task_key == "task4":
+    if task_key == "M3-03":
         metrics.update(regression_metrics(records, "target_sd", "sd"))
         metrics.update(regression_metrics(records, "target_pi", "pi"))
         return metrics
-    if task_key == "task5":
+    if task_key == "M4-03":
         metrics.update(multiclass_metrics(records, "ctg_grade", ["I类", "II类", "III类"], "ctg_grade"))
         return metrics
-    if task_key == "task6":
+    if task_key == "M4-04":
         metrics.update(regression_metrics(records, "target_ph", "ph"))
         return metrics
-    if task_key == "task7":
+    if task_key == "M4-01":
         labels = sorted({str(record["true"]["delivery_outcome_type"]) for record in records})
         metrics.update(multiclass_metrics(records, "delivery_outcome_type", labels, "delivery_outcome_type"))
         return metrics
-    if task_key == "task8":
+    if task_key == "M4-07":
         metrics.update(regression_metrics(records, "next_bleeding_amount_ml", "bleeding_ml"))
         return metrics
-    if task_key == "task9":
+    if task_key == "M5-01":
         metrics.update(regression_metrics(records, "apgar_1m", "apgar_1m"))
         return metrics
-    if task_key == "task10":
+    if task_key == "M5-02":
         labels = sorted({str(record["true"]["asphyxia_risk_label"]) for record in records})
         metrics.update(multiclass_metrics(records, "asphyxia_risk_label", labels, "asphyxia_risk_label"))
         return metrics
-    if task_key == "task11":
+    if task_key == "M5-04":
         metrics.update(regression_metrics(records, "next_bilirubin", "bilirubin"))
-        return metrics
-    if task_key == "task12":
-        metrics.update(regression_metrics(records, "target_weight_kg", "weight_kg"))
-        metrics.update(regression_metrics(records, "target_length_height_cm", "length_height_cm"))
-        metrics.update(regression_metrics(records, "target_head_circumference_cm", "head_circumference_cm"))
         return metrics
     raise ValueError(f"Unsupported task {task_key}")
 

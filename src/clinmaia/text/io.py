@@ -2,7 +2,7 @@ import csv
 import json
 from pathlib import Path
 
-from clinmaia.text.config import TASK_INSTRUCTIONS
+from clinmaia.text.config import TASK_INSTRUCTIONS, resolve_text_task
 
 
 def read_jsonl(path):
@@ -33,6 +33,7 @@ def completed_indices(path, rows, task):
         return set()
     done = set()
     for record in read_jsonl(path):
+        resolve_text_task(record, expected=task)
         index = record.get("idx")
         if type(index) is not int or not 0 <= index < len(rows) or index in done:
             raise ValueError(f"Invalid or duplicate saved row index in {path}: {index}")
@@ -61,8 +62,10 @@ def validate_inference_rows(rows, task):
     for index, row in enumerate(rows):
         if protected.intersection(row) or protected.intersection(row.get("metadata", {})):
             raise ValueError(f"Inference requires input-only records; protected reference field at row {index}")
-        if row.get("task", task) != task:
-            raise ValueError(f"Inference task differs at row {index}")
+        try:
+            resolve_text_task(row, expected=task)
+        except ValueError as exc:
+            raise ValueError(f"Inference task differs at row {index}: {exc}") from exc
         frozen_identity(row)
     identifiers = [identity(row) for row in rows]
     if any(type(identifier) not in (int, str) or identifier == "" for identifier in identifiers):

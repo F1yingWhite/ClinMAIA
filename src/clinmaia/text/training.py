@@ -82,7 +82,7 @@ def training_target(sample: dict[str, Any]) -> str:
     output = english_source_labels(output)
     groups = (
         {"lactation_management": TASKS[task]}
-        if task == "task8_lactation"
+        if task == "M5-05"
         else {"preterm_feeding": TASKS[task][:3], "gut_microbiota": TASKS[task][3:]}
     )
     if not isinstance(output, dict) or set(output) != set(groups):

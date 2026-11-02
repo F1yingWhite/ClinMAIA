@@ -12,6 +12,8 @@ from typing import Any
 
 import polars as pl
 
+from clinmaia.constants import validate_task_id
+
 SCHEMA_VERSION = 1
 BUILDER_NAME = "all_training_sft"
 BUILDER_VERSION = "all_training_sft_v2_multi_image"
@@ -127,6 +129,14 @@ def verify_training_manifest(
         or manifest.get("test_samples") != 0
     ):
         raise TrainingManifestError("All-training manifest identity or train-only contract is invalid")
+    task_counts = manifest.get("task_row_counts")
+    if not isinstance(task_counts, dict) or not task_counts:
+        raise TrainingManifestError("All-training manifest must declare task row counts")
+    for task in task_counts:
+        try:
+            validate_task_id(task)
+        except ValueError as exc:
+            raise TrainingManifestError(str(exc)) from exc
     expected_manifest_sha = require_sha256(manifest.get("manifest_sha256"), label="manifest_sha256")
     if manifest.get("fingerprint_sha256") != expected_manifest_sha:
         raise TrainingManifestError("Manifest fingerprint alias disagrees")

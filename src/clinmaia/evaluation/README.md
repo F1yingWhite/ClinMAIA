@@ -14,7 +14,7 @@ Run `uv run --no-sync clinmaia COMMAND --help` from the project root:
 | `eval.preterm-bootstrap` | Bootstrap preterm predictions by patient |
 | `eval.preterm-auroc` | Export AUROC from existing continuous predictions |
 | `analysis.preterm-curves` | Plot existing preterm prediction results |
-| `eval.12tasks` | Run and score twelve-task evaluation |
+| `eval.tasks` | Run and score task evaluation |
 
 `eval.general-obstetrics` requires a prepared dataset `--root`, `--split val|test|hva100` and a new `--output` directory. Inference also requires `--endpoint` and `--model` for an OpenAI-compatible service. The [serving script](../../../scripts/serving/serve_general_obstetrics.sh) uses the [environment template](../../../cfg/serving/general_obstetrics.env.example) to select the base model, adapter, GPU and media root.
 
@@ -24,4 +24,6 @@ Three-task scoring takes `--config` and `--output-name`, checks actual predictio
 
 General-obstetrics inference and scoring use `s3_general_obstetrics_protocol_en_v3`. Worker JSON configurations use the same `protocol_profile`; the worker checks each system prompt against it. Examination-ablation scoring also takes `--protocol` for its frozen protocol snapshot. References and predictions must use the target field declared in that snapshot.
 
-Protocol scoring counts incomplete service responses as invalid, even if their partial text parses as JSON. Twelve-task inference uses the model's generation template and preserves image inputs; unsupported image requests fail explicitly.
+Protocol scoring counts incomplete service responses as invalid, even if their partial text parses as JSON. Task inference uses the model's generation template and preserves image inputs; unsupported image requests fail explicitly.
+
+`eval.tasks` uses the paper's task IDs in input records and results. For example, `--tasks M1-04 M3-02` selects blood-pressure and fetal-growth prediction; each record's `task_key` uses the same ID.
