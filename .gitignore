@@ -6,6 +6,7 @@
 !*.env.example
 /config.yaml
 /cfg/local/
+/paper/
 
 # Generated data, weights and run artifacts
 /data/
@@ -37,4 +38,3 @@ __pycache__/
 /runs/
 /.tmp/
 *.bin
-/paper/
