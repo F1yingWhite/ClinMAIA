@@ -127,21 +127,6 @@ uv run --no-sync clinmaia eval.general-obstetrics \
 
 This writes `INPUT_AUDIT.json` after checking input messages, identities, manifest counts and media. Inference sends only system/user messages. Protected labels are supplied separately to scoring. Result audits check prediction identity, cohort membership, source rows, units, prediction time, labels and information leakage.
 
-## Data and reproducibility
+## Data preparation
 
-Hospital database access, centre imports and source extraction are outside this package. Training and evaluation consume prepared, reviewed datasets under the [data contract](src/clinmaia/data/README.md). Patient records, media, model weights, credentials and internal run results are not included. The manuscript describes access to de-identified clinical data through requests to the corresponding authors and review by the participating institutions.
-
-- Preserve patient, pregnancy, admission, examination and maternal–infant linkage. Provenance must identify source rows, fields, units and timestamps.
-- Restrict predictive inputs to evidence available at the task's index time. Keep future outcomes and reference labels out of inference inputs, and retain missingness explicitly.
-- Freeze evaluation cohorts. Fixed test, human-validation and external-validation cohorts must not determine prompts, thresholds, checkpoints, parameters or cohort membership.
-- CTG workflows require prepared records and feature arrays; signal models additionally require signal arrays. External pH expert/model requirements are listed in [assets.py](src/clinmaia/training/ph/assets.py).
-- Time-series workflows require source-row sidecars, fitting manifests and matching cache/label manifests.
-- Text training records contain `instruction`, `input` and `output`. Text inference accepts input-only records with a unique integer or nonempty string `idx` or `original_idx`; `frozen_idx` is optional. Evaluation reads labels through `--references` and checks task, identity and order.
-
-The default general-obstetrics protocol, `s3_general_obstetrics_protocol_en_v3`, defines major intraoperative haemorrhage in placenta praevia as **>=1000 mL**, following Supplementary Table S2 and Method 9.3. Reviewed references bind the target, population and preoperative input boundary. The explicitly selected historical `en_v2` protocol retains **strictly >1000 mL**. Each dataset carries its own protocol ID, target field and reference provenance.
-
-Metric denominators and parsing policies are task-specific. Text Task-8 generation metrics use valid parses and report failures separately; three-task scoring includes failures in the full-cohort denominator. Candidate-label scores are not calibrated probabilities. The manuscript reports 1,000 nonparametric bootstrap resamples for model-evaluation confidence intervals, with resampling at the appropriate independent evaluation unit.
-
-To reproduce the manuscript results, use the approved datasets, selected checkpoints, prompts, decoding settings and evaluation configurations recorded for those runs. Supplementary Table S37 lists the required run records.
-
-Twelve-task readers support the `v1` and `en-v2` schemas and preserve the identifiers recorded in input manifests.
+Prepare the data and model weights for your task, then set their paths in the configuration. See the [data guide](src/clinmaia/data/README.md) for file formats and conversion commands, and [examples/](examples/README.md) for synthetic inputs and outputs.
