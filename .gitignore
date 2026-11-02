@@ -1,0 +1,40 @@
+# Local environment and credentials
+.venv/
+.env
+.env.*
+!.env.example
+!*.env.example
+/config.yaml
+/cfg/local/
+
+# Generated data, weights and run artifacts
+/data/
+/datasets/
+/models/
+/private/
+/outputs/
+/logs/
+/.archive/
+*.pt
+*.pth
+*.safetensors
+*.ckpt
+
+# Python and editor cache
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+*.egg-info/
+/build/
+/dist/
+.DS_Store
+
+# Local model runs
+/checkpoints/
+/results/
+/runs/
+/.tmp/
+*.bin
+/paper/

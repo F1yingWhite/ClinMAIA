@@ -1,0 +1,8 @@
+{"idx": 0, "frozen_idx": 0, "gold_positive": 0, "positive_score": 0.1}
+{"idx": 1, "frozen_idx": 1, "gold_positive": 1, "positive_score": 0.77}
+{"idx": 2, "frozen_idx": 2, "gold_positive": 0, "positive_score": 0.14}
+{"idx": 3, "frozen_idx": 3, "gold_positive": 1, "positive_score": 0.81}
+{"idx": 4, "frozen_idx": 4, "gold_positive": 0, "positive_score": 0.18}
+{"idx": 5, "frozen_idx": 5, "gold_positive": 1, "positive_score": 0.85}
+{"idx": 6, "frozen_idx": 6, "gold_positive": 0, "positive_score": 0.22}
+{"idx": 7, "frozen_idx": 7, "gold_positive": 1, "positive_score": 0.89}

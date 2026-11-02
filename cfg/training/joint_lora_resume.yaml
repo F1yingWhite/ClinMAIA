@@ -1,0 +1,130 @@
+model:
+  model_path: ${CLINMAIA_MODEL_PATH}
+  trust_remote_code: true
+  attn_implementation: flash_attention_2
+  torch_dtype: bfloat16
+  load_in_4bit: false
+  device_map: null
+  low_cpu_mem_usage: true
+data:
+  train_file: ${CLINMAIA_STAGE_DATA_ROOT}/train.jsonl
+  eval_file: ${CLINMAIA_STAGE_DATA_ROOT}/validation.jsonl
+  train_task_keys:
+  - task1
+  - task2
+  - task3
+  - task4
+  - task5
+  - task6
+  - task7
+  - task8
+  - task9
+  - task10
+  - task11
+  - task12
+  train_target_value_aliases:
+    task7:
+      field: delivery_outcome_type
+      aliases:
+        # Original dataset label aliases retain their source spelling.
+        自然阴道分娩: 阴道分娩
+        阴道助产: 助产分娩
+  train_class_repetitions:
+    task5:
+      field: ctg_grade
+      extra_repetitions:
+        I类: 0
+        II类: 0
+        III类: 8
+    task10:
+      field: asphyxia_risk_label
+      extra_repetitions:
+        阴性: 0
+        阳性: 31
+  max_length: 4096
+  truncation_side: left
+  max_train_samples: 0
+  train_sample_strategy: head
+  train_sample_seed: 42
+  dataset_load_workers: 24
+  max_eval_samples: 1024
+  eval_sample_strategy: task_stratified
+  image_min_tokens: 64
+  image_max_tokens: 256
+  image_processing_device: null
+  preload_images: true
+  image_preload_workers: 24
+  image_preload_timeout_seconds: 30
+  image_preload_retries: 3
+  image_preload_allow_mount_fallback: true
+  seaweed_filer_base_url: ${CLINMAIA_FILER_BASE_URL:-}
+peft:
+  lora_r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  target_modules: .*(?:language_model\.layers\.\d+\.(?:self_attn\.(?:q_proj|k_proj|v_proj|o_proj)|mlp\.(?:gate_proj|up_proj|down_proj))|visual\.blocks\.\d+\.(?:attn\.(?:qkv|proj)|mlp\.(?:linear_fc1|linear_fc2))|visual\.merger\.(?:linear_fc1|linear_fc2))$
+  bias: none
+training:
+  output_dir: runs/shared_stage2
+  run_name: shared-lora-resume
+  assistant_only_loss: true
+  seed: 42
+  num_train_epochs: 2
+  max_steps: 8196
+  per_device_train_batch_size: 64
+  per_device_eval_batch_size: 1
+  gradient_accumulation_steps: 1
+  learning_rate: 0.0002
+  weight_decay: 0.0
+  warmup_steps: 30
+  logging_steps: 1
+  save_steps: 250
+  save_total_limit: 2
+  gradient_checkpointing: true
+  dataloader_num_workers: 0
+  dataloader_prefetch_factor: 2
+  dataloader_persistent_workers: false
+  dataloader_pin_memory: true
+  remove_unused_columns: false
+  ddp_find_unused_parameters: true
+  report_to: none
+  optim: adamw_torch
+  save_only_model: false
+  auto_resume_from_checkpoint: false
+  resume_from_checkpoint: runs/shared_stage1/checkpoint-4098
+  do_eval: false
+adaptive_micro_batch:
+  enabled: true
+  mode: static_bucket
+  logical_batch_size: 64
+  initial_micro_batch_size: 64
+  max_micro_batch_size: 64
+  min_micro_batch_size: 1
+  max_retries: 16
+  gradient_bucket_mb: 64
+  balance_across_ranks: true
+  cost_estimation_batch_size: 4096
+  cost_estimation_workers: 24
+  cost_cache_path: runs/shared_stage2/cost_cache.pt
+  token_budget_per_rank: 0
+  initial_token_budget_per_rank: 0
+  dynamic_token_budget: false
+  online_vision_weight: false
+  length_bucket_boundaries:
+  - 512
+  - 768
+  - 1024
+  - 1536
+  - 2048
+  - 4096
+  length_bucket_micro_batch_sizes:
+  - 64
+  - 36
+  - 28
+  - 20
+  - 14
+  - 6
+  static_safety_probe_ratio: 0.75
+  length_bucket_filter: 0
+  length_bucket_vision_only: false
+  pad_to_bucket_boundary: true

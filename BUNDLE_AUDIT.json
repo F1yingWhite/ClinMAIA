@@ -1,0 +1,8 @@
+{
+  "scope": "source_export_only",
+  "created_at_utc": "2026-11-02T01:46:40.274665+00:00",
+  "payload_files": 212,
+  "parsed_python_files": 170,
+  "source_bytes_match": true,
+  "content_digests_computed": false
+}

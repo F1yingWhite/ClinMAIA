@@ -1,0 +1,8 @@
+{"idx": 0, "target": 0, "prediction": "{\"lactation_management\":[\"Hypoglycaemia\",\"No jaundice\",\"No neonatal feeding problem\"]}"}
+{"idx": 1, "target": 1, "prediction": "{\"lactation_management\":[\"Hypoglycaemia\",\"No jaundice\",\"No neonatal feeding problem\"]}"}
+{"idx": 2, "target": 2, "prediction": "{\"lactation_management\":[\"No hypoglycaemia\",\"Jaundice\",\"No neonatal feeding problem\"]}"}
+{"idx": 3, "target": 3, "prediction": "{\"lactation_management\":[\"No hypoglycaemia\",\"Jaundice\",\"No neonatal feeding problem\"]}"}
+{"idx": 4, "target": 4, "prediction": "{\"lactation_management\":[\"No hypoglycaemia\",\"No jaundice\",\"Neonatal feeding problem\"]}"}
+{"idx": 5, "target": 5, "prediction": "{\"lactation_management\":[\"Hypoglycaemia\",\"No jaundice\",\"Neonatal feeding problem\"]}"}
+{"idx": 6, "target": 6, "prediction": "{\"lactation_management\":[\"Hypoglycaemia\",\"Jaundice\",\"Neonatal feeding problem\"]}"}
+{"idx": 7, "target": 7, "prediction": "{\"lactation_management\":[\"Hypoglycaemia\",\"Jaundice\",\"Neonatal feeding problem\"]}"}

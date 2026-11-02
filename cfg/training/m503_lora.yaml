@@ -1,0 +1,97 @@
+model:
+  model_path: ${CLINMAIA_MODEL_PATH}
+  trust_remote_code: true
+  attn_implementation: flash_attention_2
+  torch_dtype: bfloat16
+  load_in_4bit: false
+  device_map: null
+  low_cpu_mem_usage: true
+data:
+  train_file: ${CLINMAIA_M503_DATA_ROOT}/train.jsonl
+  eval_file: ${CLINMAIA_M503_DATA_ROOT}/validation.jsonl
+  max_length: 32768
+  truncation_side: left
+  max_train_samples: 0
+  train_sample_strategy: head
+  train_sample_seed: 42
+  dataset_load_workers: 24
+  max_eval_samples: 0
+  eval_sample_strategy: head
+  image_min_tokens: 64
+  image_max_tokens: 64
+  preload_images: false
+peft:
+  required_trainable_components:
+  - language
+  lora_r: 32
+  lora_alpha: 64
+  lora_dropout: 0.05
+  target_modules: .*language_model\.layers\.\d+\.(?:self_attn\.(?:q_proj|k_proj|v_proj|o_proj)|mlp\.(?:gate_proj|up_proj|down_proj))$
+  bias: none
+training:
+  output_dir: runs/m503
+  run_name: m503-lora
+  assistant_only_loss: true
+  seed: 42
+  num_train_epochs: 1
+  max_steps: -1
+  per_device_train_batch_size: 48
+  per_device_eval_batch_size: 1
+  gradient_accumulation_steps: 1
+  learning_rate: 0.0002
+  weight_decay: 0.0
+  warmup_steps: 50
+  logging_steps: 1
+  save_steps: 100
+  eval_steps: 100
+  save_total_limit: 3
+  gradient_checkpointing: true
+  dataloader_num_workers: 0
+  dataloader_prefetch_factor: 2
+  dataloader_persistent_workers: false
+  dataloader_pin_memory: true
+  remove_unused_columns: false
+  ddp_find_unused_parameters: false
+  report_to: none
+  optim: adamw_torch
+  save_only_model: false
+  auto_resume_from_checkpoint: false
+  resume_from_checkpoint: null
+  do_eval: false
+adaptive_micro_batch:
+  enabled: true
+  mode: static_bucket
+  logical_batch_size: 48
+  initial_micro_batch_size: 48
+  max_micro_batch_size: 48
+  min_micro_batch_size: 1
+  max_retries: 20
+  gradient_bucket_mb: 64
+  balance_across_ranks: true
+  cost_estimation_batch_size: 4096
+  cost_estimation_workers: 24
+  cost_cache_path: runs/m503/cost_cache.pt
+  token_budget_per_rank: 0
+  initial_token_budget_per_rank: 0
+  dynamic_token_budget: false
+  online_vision_weight: false
+  length_bucket_boundaries:
+  - 512
+  - 1024
+  - 2048
+  - 4096
+  - 8192
+  - 16384
+  - 32768
+  length_bucket_micro_batch_sizes:
+  - 48
+  - 38
+  - 18
+  - 8
+  - 4
+  - 2
+  - 1
+  static_safety_probe_ratio: 0.75
+  length_bucket_filter: 0
+  length_bucket_vision_only: false
+  pad_to_bucket_boundary: true

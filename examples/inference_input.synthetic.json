@@ -1,0 +1,17 @@
+{
+  "messages": [
+    {
+      "role": "system",
+      "content": "Synthetic interface example. Return the VBAC prediction as JSON."
+    },
+    {
+      "role": "user",
+      "content": "Synthetic case: one previous caesarean delivery; currently at the TOLAC assessment timepoint."
+    }
+  ],
+  "metadata": {
+    "sample_id": "SYNTHETIC-001",
+    "task_id": "M4-02",
+    "synthetic": true
+  }
+}

@@ -1,0 +1,109 @@
+model:
+  model_path: models/base/Qwen3.5-9B
+  authority_inventory: cfg/local/model_authority.json
+  trust_remote_code: true
+  torch_dtype: bfloat16
+  attn_implementation: flash_attention_2
+  low_cpu_mem_usage: true
+  device_map: null
+  load_in_4bit: false
+data:
+  dataset_profile: s3_general_obstetrics_protocol_en_v3
+  authority_root: datasets/reviewed_general_obstetrics_en_v3
+  required_task_types:
+  - prediction
+  max_length: 16384
+  truncation_side: left
+  preload_to_memory: true
+  sampling_plan: private/training/SAMPLING_PLAN.json
+peft:
+  lora_r: 64
+  lora_alpha: 128
+  lora_dropout: 0.05
+  bias: none
+  target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - gate_proj
+  - up_proj
+  - down_proj
+  - in_proj_qkv
+  - in_proj_z
+  - in_proj_a
+  - in_proj_b
+  - out_proj
+  target_module_prefixes:
+  - model.language_model
+  forbidden_module_prefixes:
+  - model.visual
+  - mtp
+training:
+  output_dir: outputs/peft_runs/new_reviewed_run
+  do_eval: false
+  assistant_only_loss: true
+  num_train_epochs: 2
+  max_steps: -1
+  learning_rate: 3.0e-05
+  weight_decay: 0.0
+  warmup_steps: 30
+  per_device_train_batch_size: 16
+  per_device_eval_batch_size: 1
+  gradient_accumulation_steps: 1
+  gradient_checkpointing: true
+  unfuse_frozen_bfloat16_linear_bias: true
+  ddp_find_unused_parameters: false
+  dataloader_num_workers: 4
+  dataloader_prefetch_factor: 2
+  dataloader_persistent_workers: true
+  dataloader_pin_memory: true
+  remove_unused_columns: false
+  train_sampling_strategy: random
+  logging_steps: 1
+  save_strategy: steps
+  save_steps: 125
+  eval_steps: 100
+  save_total_limit: 6
+  save_only_model: false
+  optim: adamw_torch_fused
+  report_to: none
+  use_liger_kernel: false
+  torch_compile: false
+  run_name: new-reviewed-run
+  seed: 42
+  auto_resume_from_checkpoint: false
+  world_size: 4
+static_bucket:
+  enabled: true
+  distributed: true
+  logical_batch_size: 16
+  length_bucket_boundaries:
+  - 2048
+  - 3072
+  - 4096
+  - 5120
+  - 6144
+  - 7168
+  - 8192
+  - 10240
+  - 12288
+  - 14336
+  - 16384
+  length_bucket_micro_batch_sizes:
+  - 8
+  - 5
+  - 4
+  - 3
+  - 3
+  - 2
+  - 2
+  - 1
+  - 1
+  - 1
+  - 1
+  safety_probe_ratio: 0.4
+  pad_to_bucket_boundary: true
+  cost_cache_path: private/training/token_lengths.pt
+  cost_estimation_batch_size: 256
+  batch_order: shuffled

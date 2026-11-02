@@ -1,0 +1,15 @@
+# Manuscript >=1000 mL protocol with reviewed input boundaries and protected targets.
+protocol_profile: s3_general_obstetrics_protocol_en_v3
+source_root: datasets/reviewed_clinical_views
+source_private_root: private/reviewed_clinical_views
+output_root: outputs/datasets/new_protocol_build
+private_root: outputs/protected/new_protocol_build
+hva_reference_file: private/hva/reference_labels.jsonl
+diagnosis_annotations: null
+include_tool_selection: false
+tool_selection_annotations: null
+export_annotation_inputs: false
+training_exclusions: null
+training_information_policy: null
+include_diagnosis: false
+training_recoveries: null

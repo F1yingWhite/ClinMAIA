@@ -1,0 +1,826 @@
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import re
+from pathlib import Path
+from typing import Any, NotRequired, TypedDict
+
+from clinmaia.config import find_repository_root as find_repo_root
+
+
+class ScoreRow(TypedDict):
+    model: str
+    coverage: NotRequired[float]
+    mean_score: float
+    scores: list[float | None]
+
+
+ROOT = find_repo_root(Path(__file__))
+DEFAULT_INPUT = ROOT / "outputs/figures/non_finetuned_ability_scores.csv"
+DEFAULT_OUTPUT = ROOT / "outputs/figures/non_finetuned_ability_radar_echarts.html"
+DEFAULT_EXCEL = ROOT / "outputs/reports/workbooks/实验结果整理.xlsx"
+DEFAULT_EXCEL_OUTPUT = ROOT / "outputs/figures/all_tasks_ability_radar_echarts.html"
+MINMAX_FLOOR = 0.2
+
+CATEGORY_ORDER = ["timeseries", "text", "genetics", "imaging"]
+CATEGORY_LABELS = {
+    "timeseries": "Time Series",
+    "text": "Text",
+    "genetics": "Genetics",
+    "imaging": "Imaging",
+}
+OWNER_CATEGORY_MAP = {
+    "许": "timeseries",
+    "王": "text",
+    "吴": "genetics",
+    "潘": "imaging",
+}
+
+TASK_LABELS = {
+    "T1 BP": "Blood pressure",
+    "T2 Insulin": "Insulin",
+    "T3 Growth": "Fetal growth",
+    "T4 UA Flow": "UA flow",
+    "T5 CTG": "CTG grading",
+    "T6 Acidosis": "Acidosis",
+    "T7 Delivery": "Delivery",
+    "T8 Bleeding": "Bleeding",
+    "T9 Apgar": "Apgar",
+    "T10 Asphyxia": "Asphyxia",
+    "T11 Bilirubin": "Bilirubin",
+    "T12 Child Growth": "Child growth",
+}
+
+MODEL_COLORS = {
+    "Qwen3-30B": "#8E63D9",
+    "Hulu-Med-14B": "#E85C72",
+    "LingShu-32B": "#35B779",
+    "Qwen2.5-VL-7B": "#4F7FE8",
+    "Qwen2.5-VL-32B": "#F39C34",
+    "InternVL3-14B": "#1EA7A8",
+    "InternVL3-38B": "#7D8797",
+    "ours": "#D94C4C",
+    "Qwen2.5VL-7B": "#4F7FE8",
+    "Qwen2.5V-32B": "#F39C34",
+    "Lingshu-32B": "#35B779",
+    "Hulu-Med-7B": "#C97E3A",
+    "HuatuoGPT-V-34B": "#7D8797",
+    "Hulu-30A3": "#B66BE8",
+    "InternVL3-9B": "#1C8B62",
+    "Qwen3.5-4B": "#F39C35",
+    "Qwen3.5-9B": "#C55A93",
+}
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Create a paper-style ECharts radar chart.")
+    parser.add_argument("--source", choices=["csv", "excel"], default="csv")
+    parser.add_argument("--input", type=Path, default=DEFAULT_INPUT)
+    parser.add_argument("--excel", type=Path, default=DEFAULT_EXCEL)
+    parser.add_argument("--sheet", default="实验结果汇总")
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument(
+        "--models",
+        nargs="*",
+        default=None,
+        help="Models to plot. Defaults to the top 4 by mean_score.",
+    )
+    parser.add_argument("--top-k", type=int, default=4)
+    parser.add_argument("--max-axes", type=int, default=0, help="0 means no limit.")
+    parser.add_argument(
+        "--normalization",
+        choices=["academic", "minmax"],
+        default="academic",
+        help="academic uses natural metric scales where possible and robust scaling for error metrics.",
+    )
+    parser.add_argument("--title", default="ClinMAIA Benchmark Radar")
+    parser.add_argument(
+        "--split-modalities",
+        action="store_true",
+        help="When reading Excel, also write owner-based modality radar HTML files.",
+    )
+    return parser.parse_args(argv)
+
+
+def read_scores(path: Path) -> tuple[list[str], list[ScoreRow]]:
+    with path.open("r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        if reader.fieldnames is None:
+            raise ValueError(f"Empty CSV: {path}")
+        task_cols = [col for col in reader.fieldnames if col not in {"model", "mean_score"}]
+        rows: list[ScoreRow] = []
+        for row in reader:
+            rows.append(
+                {
+                    "model": row["model"],
+                    "coverage": 1.0,
+                    "mean_score": float(row.get("mean_score") or 0),
+                    "scores": [float(row.get(col) or 0) for col in task_cols],
+                }
+            )
+    return task_cols, rows
+
+
+def safe_float(value: Any) -> float:
+    if value is None:
+        return math.nan
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).strip()
+    if not text or text == "-":
+        return math.nan
+    text = text.replace("％", "%").replace("，", ",")
+    try:
+        return float(text)
+    except ValueError:
+        # Accept scores with trailing source notes, e.g. "0.763 (Qwen3.5-4B)".
+        match = re.match(r"^[\s\(（]*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*(%)?", text)
+        if not match:
+            return math.nan
+        number = float(match.group(1))
+        if match.group(2):
+            return number / 100.0
+        return number
+
+
+def compact_text(value: Any) -> str:
+    return re.sub(r"\s+", " ", str(value or "")).strip()
+
+
+def short_task_name(text: str) -> str:
+    mapping = [
+        ("血压", "BP"),
+        ("妊娠期糖尿病", "GDM"),
+        ("胰岛素", "Insulin"),
+        ("营养", "Nutrition"),
+        ("感染", "Infection"),
+        ("血栓", "Thrombosis"),
+        ("胎儿分割", "Fetal seg."),
+        ("泌乳", "Feeding"),
+        ("超声报告", "US report"),
+        ("MRI", "MRI report"),
+        ("基因", "Gene QA"),
+        ("胎儿生长", "Fetal growth"),
+        ("胎盘", "Placenta"),
+        ("头围", "Head circ."),
+        ("脐动脉", "UA flow"),
+        ("早产儿喂养与肠道微生态", "Preterm gut"),
+        ("基于母体信息", "Maternal delivery"),
+        ("胎心", "CTG"),
+        ("酸中毒", "Acidosis"),
+        ("分娩结局", "Delivery"),
+        ("PPH", "PPH"),
+        ("出血", "Bleeding"),
+        ("宫颈", "Cervix"),
+        ("Apgar", "Apgar"),
+        ("窒息", "Asphyxia"),
+        ("黄疸", "Jaundice"),
+        ("肺炎", "Pneumonia"),
+        ("胆红素", "Bilirubin"),
+        ("儿童", "Child growth"),
+    ]
+    for key, label in mapping:
+        if key in text:
+            return label
+    text = re.sub(r"^\d+(\.\d+)?\s*", "", text)
+    return text[:16] if text else "Task"
+
+
+def short_metric_name(text: str) -> str:
+    cleaned = compact_text(text)
+    for source_word in ("私有数据", "公开数据", "本地数据"):
+        cleaned = cleaned.replace(source_word, "")
+    cleaned = compact_text(cleaned)
+    if not cleaned:
+        return ""
+    if "Balanced Accuracy" in cleaned:
+        return "Bal. Acc"
+    if "jaccard" in cleaned.lower():
+        return "Jaccard"
+    metric_map = [
+        ("Macro-F1", "Macro-F1"),
+        ("标签命中率", "Hit"),
+        ("Weighted Jaccard", "W-Jaccard"),
+        ("Weighted 命中率", "W-Hit"),
+        ("Jaccard", "Jaccard"),
+        ("DICE", "Dice"),
+        ("Dice", "Dice"),
+        ("R^2", "R2"),
+        ("R²", "R2"),
+        ("F1", "F1"),
+        ("MAE", "MAE"),
+        ("Acc", "Acc"),
+        ("R@1", "R@1"),
+        ("R@3", "R@3"),
+        ("MRR", "MRR"),
+        ("hc18", "MAE"),
+        ("cervix", "Cervix"),
+        ("fundus", "Fundus"),
+        ("chest_xray", "CXR"),
+    ]
+    for key, label in metric_map:
+        if key in cleaned:
+            return label
+    return cleaned[:12]
+
+
+def format_task_no(task_no: Any) -> str:
+    if isinstance(task_no, float) and task_no.is_integer():
+        return str(int(task_no))
+    return compact_text(task_no)
+
+
+def axis_label_from_task_no(task_no: Any, metric_name: str) -> str:
+    label = f"T{format_task_no(task_no)}"
+    metric_label = short_metric_name(metric_name)
+    if metric_label:
+        label = f"{label}\n{metric_label}"
+    return label
+
+
+def category_from_owner(owner: Any) -> str:
+    owner_text = compact_text(owner)
+    for name, category in OWNER_CATEGORY_MAP.items():
+        if name in owner_text:
+            return category
+    return "text"
+
+
+def lower_is_better(task_name: str, metric_name: str) -> bool:
+    text = f"{task_name} {metric_name}".lower()
+    return any(marker in text for marker in ["mae", "rmse", "hc18", "营养估计", "头围测量"])
+
+
+def clip01(value: float) -> float:
+    return max(0.0, min(1.0, value))
+
+
+def metric_kind(task_name: str, metric_name: str) -> str:
+    text = f"{task_name} {metric_name}".lower()
+    if any(marker in text for marker in ["mae", "rmse", "hc18", "营养估计", "头围测量"]):
+        return "error"
+    if "r^2" in text or "r²" in text:
+        return "r2"
+    if any(
+        marker.lower() in text
+        for marker in [
+            "Accuracy",
+            "Balanced Accuracy",
+            "Macro-F1",
+            "F1",
+            "DICE",
+            "Dice",
+            "IoU",
+            "Jaccard",
+            "Acc",
+            "R@1",
+            "R@3",
+            "MRR",
+            "标签命中率",
+            "命中率",
+            "cervix",
+            "fundus",
+            "chest_xray",
+        ]
+    ):
+        return "bounded_high"
+    return "bounded_high"
+
+
+def robust_error_scores(values: list[float]) -> list[float | None]:
+    valid = [value for value in values if math.isfinite(value)]
+    if not valid:
+        return [None] * len(values)
+    if len(valid) == 1:
+        return [1.0 if math.isfinite(value) else None for value in values]
+
+    import numpy as np
+
+    lo = float(np.percentile(valid, 5))
+    hi = float(np.percentile(valid, 95))
+    if math.isclose(lo, hi):
+        lo = min(valid)
+        hi = max(valid)
+    if math.isclose(lo, hi):
+        return [1.0 if math.isfinite(value) else None for value in values]
+
+    return [clip01((hi - value) / (hi - lo)) if math.isfinite(value) else None for value in values]
+
+
+def academic_normalize(values: list[float], task_name: str, metric_name: str) -> list[float | None]:
+    kind = metric_kind(task_name, metric_name)
+    if kind == "error":
+        return robust_error_scores(values)
+    if kind == "r2":
+        return [clip01(value) if math.isfinite(value) else None for value in values]
+    return [clip01(value) if math.isfinite(value) else None for value in values]
+
+
+def minmax_normalize(values: list[float], direction: str) -> list[float | None]:
+    valid = [value for value in values if math.isfinite(value)]
+    if not valid:
+        return [None] * len(values)
+    lo = min(valid)
+    hi = max(valid)
+    scores: list[float | None] = []
+    for value in values:
+        if not math.isfinite(value):
+            scores.append(None)
+            continue
+        if math.isclose(lo, hi):
+            score = 1.0
+        elif direction == "low":
+            score = (hi - value) / (hi - lo)
+        else:
+            score = (value - lo) / (hi - lo)
+        scores.append(MINMAX_FLOOR + score * (1.0 - MINMAX_FLOOR))
+    return scores
+
+
+def read_excel_score_data(
+    path: Path,
+    sheet: str,
+    max_axes: int,
+    normalization: str,
+) -> tuple[list[dict[str, Any]], list[ScoreRow]]:
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(path, data_only=True)
+    ws = workbook[sheet]
+
+    model_rows: list[tuple[int, str]] = []
+    for row_idx in range(5, ws.max_row + 1):
+        label = compact_text(ws.cell(row_idx, 1).value)
+        if not label:
+            break
+        model_rows.append((row_idx, label))
+
+    axes: list[dict[str, Any]] = []
+    current_owner = ""
+    current_task_no: Any = None
+    current_task_name = ""
+    for col_idx in range(2, ws.max_column + 1):
+        owner = compact_text(ws.cell(1, col_idx).value)
+        task_name = compact_text(ws.cell(3, col_idx).value)
+        metric_name = compact_text(ws.cell(4, col_idx).value)
+        task_no = ws.cell(2, col_idx).value
+
+        if task_name in {"Obs-Score", "Scored samples"}:
+            break
+        if owner:
+            current_owner = owner
+        if task_name:
+            current_task_name = task_name
+        if task_no not in (None, ""):
+            current_task_no = task_no
+
+        raw_values = [safe_float(ws.cell(row_idx, col_idx).value) for row_idx, _ in model_rows]
+        if not any(math.isfinite(value) for value in raw_values):
+            continue
+
+        # Keep the multi-metric gene QA block, but drop other auxiliary
+        # continuation metrics such as the duplicate task-8 hit-rate column.
+        if not task_name and "基因" not in current_task_name:
+            continue
+
+        axis_no = current_task_no if current_task_no not in (None, "") else len(axes) + 1
+        direction = "low" if lower_is_better(current_task_name, metric_name) else "high"
+        axes.append(
+            {
+                "label": axis_label_from_task_no(axis_no, metric_name),
+                "owner": current_owner,
+                "category": category_from_owner(current_owner),
+                "task_name": current_task_name,
+                "metric_name": metric_name,
+                "values": raw_values,
+                "direction": direction,
+            }
+        )
+
+    if max_axes > 0:
+        axes = axes[:max_axes]
+
+    if normalization == "academic":
+        normalized_by_axis = [
+            academic_normalize(axis["values"], axis["task_name"], axis["metric_name"]) for axis in axes
+        ]
+    else:
+        normalized_by_axis = [minmax_normalize(axis["values"], axis["direction"]) for axis in axes]
+    rows: list[ScoreRow] = []
+    for model_idx, (_, model) in enumerate(model_rows):
+        scores = [axis_scores[model_idx] for axis_scores in normalized_by_axis]
+        coverage = sum(math.isfinite(axis["values"][model_idx]) for axis in axes) / len(axes) if axes else 0.0
+        rows.append(
+            {
+                "model": model,
+                "coverage": coverage,
+                "mean_score": (
+                    sum(score for score in scores if score is not None) / sum(score is not None for score in scores)
+                    if any(score is not None for score in scores)
+                    else 0.0
+                ),
+                "scores": scores,
+            }
+        )
+
+    return axes, rows
+
+
+def read_excel_scores(
+    path: Path,
+    sheet: str,
+    max_axes: int,
+    normalization: str,
+) -> tuple[list[str], list[ScoreRow]]:
+    axes, rows = read_excel_score_data(path, sheet, max_axes, normalization)
+    return [str(axis["label"]) for axis in axes], rows
+
+
+def select_rows(
+    rows: list[ScoreRow],
+    models: list[str] | None,
+    top_k: int,
+) -> list[ScoreRow]:
+    if models:
+        by_model = {str(row["model"]): row for row in rows}
+        return [by_model[name] for name in models if name in by_model]
+    if any("coverage" in row for row in rows):
+        selected = sorted(
+            rows,
+            key=lambda row: (float(row.get("coverage", 0.0)), float(row["mean_score"])),
+            reverse=True,
+        )[:top_k]
+        by_model = {str(row["model"]): row for row in rows}
+        ours = by_model.get("ours")
+        selected_names = {str(row["model"]) for row in selected}
+        if ours is not None and "ours" not in selected_names:
+            selected = selected[:-1] + [ours] if len(selected) >= top_k else selected + [ours]
+        if ours is not None and any(str(row["model"]) == "ours" for row in selected):
+            selected = [ours] + [row for row in selected if str(row["model"]) != "ours"]
+        return selected
+    return sorted(rows, key=lambda row: float(row["mean_score"]), reverse=True)[:top_k]
+
+
+def subset_rows(rows: list[ScoreRow], indices: list[int]) -> list[ScoreRow]:
+    subset: list[ScoreRow] = []
+    for row in rows:
+        scores = row["scores"]
+        if not isinstance(scores, list):
+            continue
+        selected_scores = [scores[index] for index in indices]
+        valid_scores = [score for score in selected_scores if score is not None]
+        subset.append(
+            {
+                **row,
+                "coverage": len(valid_scores) / len(selected_scores) if selected_scores else 0.0,
+                "mean_score": sum(valid_scores) / len(valid_scores) if valid_scores else 0.0,
+                "scores": selected_scores,
+            }
+        )
+    return subset
+
+
+def modality_output_path(output: Path, category: str) -> Path:
+    return output.with_name(f"{output.stem}_{category}{output.suffix}")
+
+
+def make_html(title: str, task_cols: list[str], rows: list[ScoreRow]) -> str:
+    series_data = []
+    colors = []
+    axis_count = len(task_cols)
+    axis_max = 1.04 if axis_count >= 24 else 1.0
+    indicators = [{"name": TASK_LABELS.get(col, col), "max": axis_max} for col in task_cols]
+    figure_width = 2100 if axis_count >= 24 else 1320
+    figure_height = 1320 if axis_count >= 24 else 980
+    axis_font_size = 11 if axis_count >= 24 else 14
+    radius = "40%" if axis_count >= 24 else "60%"
+    center_y = "50%" if axis_count >= 24 else "50%"
+    label_offset = 76 if axis_count >= 24 else 46
+    title_top = 34 if axis_count >= 24 else 24
+    legend_bottom = 42 if axis_count >= 24 else 28
+    for row in rows:
+        model = str(row["model"])
+        color = MODEL_COLORS.get(model, "#666666")
+        colors.append(color)
+        series_data.append(
+            {
+                "name": model,
+                "value": row["scores"],
+                "lineStyle": {"width": 2.6, "color": color},
+                "areaStyle": {"opacity": 0.18, "color": color},
+                "itemStyle": {"color": color},
+                "symbol": "none",
+                "label": {
+                    "show": model == "ours",
+                    "color": color,
+                    "fontSize": 10,
+                    "fontWeight": 600,
+                    "formatter": "__RADAR_VALUE_LABEL__",
+                },
+            }
+        )
+
+    payload = {
+        "title": title,
+        "colors": colors,
+        "legend": [str(row["model"]) for row in rows],
+        "indicators": indicators,
+        "seriesData": series_data,
+    }
+
+    payload_json = json.dumps(payload, ensure_ascii=False, indent=2)
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title}</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <style>
+    html, body {{
+      margin: 0;
+      background: #ffffff;
+      font-family: Arial, Helvetica, sans-serif;
+      color: #222222;
+    }}
+    .figure {{
+      width: {figure_width}px;
+      height: {figure_height}px;
+      margin: 0 auto;
+      position: relative;
+      background: #ffffff;
+    }}
+    #chart {{
+      width: 100%;
+      height: 100%;
+    }}
+    .toolbar {{
+      position: absolute;
+      right: 28px;
+      top: 24px;
+      display: flex;
+      gap: 8px;
+      z-index: 2;
+    }}
+    button {{
+      border: 1px solid #d0d7de;
+      background: #ffffff;
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 13px;
+      cursor: pointer;
+    }}
+    button:hover {{
+      background: #f6f8fa;
+    }}
+  </style>
+</head>
+<body>
+  <div class="figure">
+    <div class="toolbar">
+      <button onclick="savePng()">PNG</button>
+      <button onclick="saveSvg()">SVG</button>
+    </div>
+    <div id="chart"></div>
+  </div>
+  <script>
+    const DATA = {payload_json};
+
+    const chart = echarts.init(document.getElementById("chart"), null, {{
+      renderer: "svg",
+      devicePixelRatio: 2
+    }});
+
+    function buildRadialAxisLabels() {{
+      const width = chart.getWidth();
+      const height = chart.getHeight();
+      const centerX = width * 0.5;
+      const centerY = height * {float(center_y.rstrip("%")) / 100:.4f};
+      const radarRadius = Math.min(width, height) * 0.5 * {float(radius.rstrip("%")) / 100:.4f};
+      const labelRadius = radarRadius + {label_offset};
+      const count = DATA.indicators.length;
+
+      return DATA.indicators.map((indicator, index) => {{
+        const axisText = String(indicator.name).replace(/\\s+/g, " ").trim();
+        const angleDeg = -90 + index * 360 / count;
+        const angleRad = angleDeg * Math.PI / 180;
+        const x = centerX + labelRadius * Math.cos(angleRad);
+        const y = centerY + labelRadius * Math.sin(angleRad);
+        const normalized = (angleDeg + 360) % 360;
+        const shouldFlip = normalized > 90 && normalized < 270;
+        const rotation = shouldFlip ? angleRad + Math.PI : angleRad;
+        const align = shouldFlip ? "right" : "left";
+        return {{
+          type: "text",
+          id: `radial-axis-label-${{index}}`,
+          z: 100,
+          silent: true,
+          x,
+          y,
+          rotation,
+          style: {{
+            text: axisText,
+            fill: "#202124",
+            font: "{axis_font_size}px Arial, Helvetica, sans-serif",
+            align,
+            verticalAlign: "middle",
+            overflow: "none"
+          }}
+        }};
+      }});
+    }}
+
+    const option = {{
+      color: DATA.colors,
+      backgroundColor: "#ffffff",
+      title: {{
+        text: DATA.title,
+        left: "center",
+        top: {title_top},
+        textStyle: {{
+          fontSize: 24,
+          fontWeight: 700,
+          color: "#202124"
+        }}
+      }},
+      tooltip: {{
+        trigger: "item",
+        confine: true,
+        valueFormatter: value => Number(value).toFixed(3)
+      }},
+      legend: {{
+        data: DATA.legend,
+        bottom: {legend_bottom},
+        left: "center",
+        itemWidth: 22,
+        itemHeight: 12,
+        textStyle: {{
+          fontSize: 16,
+          color: "#333333"
+        }}
+      }},
+      radar: {{
+        center: ["50%", "{center_y}"],
+        radius: "{radius}",
+        shape: "circle",
+        splitNumber: 2,
+        indicator: DATA.indicators,
+        axisName: {{
+          show: false,
+          color: "#222222",
+          fontSize: {axis_font_size},
+          lineHeight: 14,
+          padding: [3, 5]
+        }},
+        axisLine: {{
+          lineStyle: {{
+            color: "#c9ced6",
+            width: 1
+          }}
+        }},
+        axisTick: {{
+          show: true,
+          length: 4,
+          lineStyle: {{
+            color: "#aeb7c3",
+            width: 1
+          }}
+        }},
+        axisLabel: {{
+          show: true,
+          showMinLabel: false,
+          showMaxLabel: true,
+          color: "#858b93",
+          fontSize: 11,
+          formatter: value => Number(value).toFixed(1)
+        }},
+        splitLine: {{
+          lineStyle: {{
+            color: ["#d9dee7", "#aeb7c3"],
+            width: 1
+          }}
+        }},
+        splitArea: {{
+          areaStyle: {{
+            color: ["rgba(255,255,255,0)", "rgba(255,255,255,0)"]
+          }}
+        }}
+      }},
+      series: [{{
+        type: "radar",
+        data: DATA.seriesData.map(item => ({{
+          ...item,
+          label: item.label
+            ? {{
+                ...item.label,
+                formatter: value => {{
+                  if (typeof value.value === "number") {{
+                    return Number(value.value).toFixed(2);
+                  }}
+                  if (Array.isArray(value.value) && typeof value.dimensionIndex === "number") {{
+                    return Number(value.value[value.dimensionIndex]).toFixed(2);
+                  }}
+                  return "";
+                }}
+              }}
+            : item.label
+        }})),
+        emphasis: {{
+          lineStyle: {{ width: 4 }},
+          areaStyle: {{ opacity: 0.28 }}
+        }}
+      }}]
+    }};
+
+    chart.setOption(option);
+    chart.setOption({{ graphic: buildRadialAxisLabels() }});
+    window.addEventListener("resize", () => {{
+      chart.resize();
+      chart.setOption({{ graphic: buildRadialAxisLabels() }});
+    }});
+
+    function download(url, filename) {{
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }}
+
+    function savePng() {{
+      const url = chart.getDataURL({{
+        type: "png",
+        pixelRatio: 3,
+        backgroundColor: "#ffffff"
+      }});
+      download(url, "clinmaia_radar.png");
+    }}
+
+    function saveSvg() {{
+      const svg = document.querySelector("#chart svg").outerHTML;
+      const blob = new Blob([svg], {{ type: "image/svg+xml;charset=utf-8" }});
+      const url = URL.createObjectURL(blob);
+      download(url, "clinmaia_radar.svg");
+      URL.revokeObjectURL(url);
+    }}
+  </script>
+</body>
+</html>
+"""
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    if args.source == "excel":
+        axes, rows = read_excel_score_data(args.excel, args.sheet, args.max_axes, args.normalization)
+        task_cols = [str(axis["label"]) for axis in axes]
+        if args.output == DEFAULT_OUTPUT:
+            args.output = DEFAULT_EXCEL_OUTPUT
+    else:
+        axes = []
+        task_cols, rows = read_scores(args.input)
+        if args.max_axes > 0:
+            task_cols = task_cols[: args.max_axes]
+            for row in rows:
+                scores = row.get("scores")
+                if not isinstance(scores, list):
+                    raise ValueError("CSV score rows must contain a score list")
+                row["scores"] = scores[: args.max_axes]
+    selected_rows = select_rows(rows, args.models, args.top_k)
+    if not selected_rows:
+        raise ValueError("No models selected for plotting.")
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(make_html(args.title, task_cols, selected_rows), encoding="utf-8")
+    print(f"Wrote {args.output}")
+    if args.source == "excel" and args.split_modalities:
+        for category in CATEGORY_ORDER:
+            indices = [idx for idx, axis in enumerate(axes) if axis.get("category") == category]
+            if not indices:
+                continue
+            category_task_cols = [task_cols[index] for index in indices]
+            category_rows = subset_rows(rows, indices)
+            category_selected_rows = select_rows(category_rows, args.models, args.top_k)
+            category_title = f"{CATEGORY_LABELS[category]} Performance Radar"
+            category_output = modality_output_path(args.output, category)
+            category_output.write_text(
+                make_html(category_title, category_task_cols, category_selected_rows),
+                encoding="utf-8",
+            )
+            print(f"Wrote {category_output}")
+    print(f"Axes: {len(task_cols)}")
+    model_desc = []
+    for row in selected_rows:
+        coverage = row.get("coverage")
+        if isinstance(coverage, (int, float)):
+            model_desc.append(f"{row['model']} ({coverage:.1%})")
+        else:
+            model_desc.append(str(row["model"]))
+    print("Models:", ", ".join(model_desc))
+
+
+if __name__ == "__main__":
+    main()

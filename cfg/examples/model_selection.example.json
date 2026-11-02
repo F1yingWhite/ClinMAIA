@@ -1,0 +1,16 @@
+{
+  "base_model": "models/base/Qwen3.5-9B",
+  "adapter": "models/adapters/general-obstetrics/checkpoint-500",
+  "protocol_profile": "s3_general_obstetrics_protocol_en_v3",
+  "checkpoint": 500,
+  "decision_policy": "raw boolean generation",
+  "m406_target_field": "intraoperative_hemorrhage_ge_1000ml",
+  "m406_threshold": {
+    "comparison": ">=",
+    "value": 1000,
+    "unit": "mL"
+  },
+  "m406_population": "placenta_praevia",
+  "m406_prediction_time": "preoperative",
+  "selection_split": "validation"
+}
