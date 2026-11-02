@@ -8,15 +8,13 @@ from pathlib import Path
 
 PROFILE = "s3_general_obstetrics_protocol_en_v3"
 VERSION = "s3-specialist-en-v3.0.0"
-LEGACY_PROFILE = "s3_general_obstetrics_protocol_en_v2"
-LEGACY_VERSION = "s3-specialist-en-v2.0.0"
 SPECIALTY = "general_obstetrics"
-LEGACY_PREDICTIONS = {
+PREDICTIONS = {
     "M1-05": {
         "question": "Spontaneous preterm birth risk assessment",
         "field": "spontaneous_preterm_birth_lt37w",
         "target": "Predict whether spontaneous preterm birth before 37 completed gestational weeks will occur in this pregnancy. Medically indicated early delivery is not spontaneous preterm birth.",
-        "cutoff": "Use the currently supplied antenatal follow-up cutoff as the prediction time point and only information available by that time.",
+        "cutoff": "Use only antenatal records before 28 completed gestational weeks and available by the supplied prediction time point.",
     },
     "M4-02": {
         "question": "Prediction of vaginal birth after caesarean",
@@ -25,21 +23,11 @@ LEGACY_PREDICTIONS = {
         "cutoff": "Use the first explicit assessment for a trial of labour in this pregnancy as the prediction time point. Do not use subsequent labour progression or the final mode of delivery.",
     },
     "M4-06": {
-        "question": "Risk assessment of severe intraoperative haemorrhage during caesarean delivery",
-        "field": "intraoperative_hemorrhage_gt_1000ml",
-        "target": "Predict whether blood loss during this caesarean operation will be strictly greater than 1000 mL. Exactly 1000 mL is negative. This target does not include all postpartum haemorrhage.",
-        "cutoff": "Use the preoperative assessment cutoff stated in the record as the prediction time point. Do not use intraoperative, postoperative or discharge outcomes.",
+        "question": "Prediction of major intraoperative haemorrhage in women with placenta praevia",
+        "field": "intraoperative_hemorrhage_ge_1000ml",
+        "target": "For a pregnant patient with placenta praevia, predict whether cumulative blood loss during caesarean delivery will reach or exceed 1000 mL. Exactly 1000 mL is positive.",
+        "cutoff": "Use the preoperative assessment as the prediction time point. Use only information available before surgery; intraoperative, postoperative and discharge outcomes are excluded.",
     },
-}
-PREDICTIONS = copy.deepcopy(LEGACY_PREDICTIONS)
-PREDICTIONS["M1-05"]["cutoff"] = (
-    "Use only antenatal records before 28 completed gestational weeks and available by the supplied prediction time point."
-)
-PREDICTIONS["M4-06"] = {
-    "question": "Prediction of major intraoperative haemorrhage in women with placenta praevia",
-    "field": "intraoperative_hemorrhage_ge_1000ml",
-    "target": "For a pregnant patient with placenta praevia, predict whether cumulative blood loss during caesarean delivery will reach or exceed 1000 mL. Exactly 1000 mL is positive.",
-    "cutoff": "Use the preoperative assessment as the prediction time point. Use only information available before surgery; intraoperative, postoperative and discharge outcomes are excluded.",
 }
 
 # Remove provenance and old generation controls, retaining clinical times, units,
@@ -103,13 +91,9 @@ def write_json(path, value):
 
 
 def load_protocol(profile=PROFILE) -> dict:
-    """Load the manuscript protocol, or the explicitly selected historical v2 contract."""
-    if profile == PROFILE:
-        version, predictions = VERSION, PREDICTIONS
-    elif profile == LEGACY_PROFILE:
-        version, predictions = LEGACY_VERSION, LEGACY_PREDICTIONS
-    else:
-        raise ValueError(f"Unknown general-obstetrics protocol: {profile}")
+    """Load the supported general-obstetrics protocol."""
+    if profile != PROFILE:
+        raise ValueError(f"Unsupported general-obstetrics protocol: {profile}; expected {PROFILE}")
     resources = files(__package__).joinpath("resources")
     diagnosis_catalogue = json.loads(resources.joinpath("diagnoses.json").read_text(encoding="utf-8"))
     tool_catalogue = json.loads(resources.joinpath("tools.json").read_text(encoding="utf-8"))
@@ -131,7 +115,7 @@ def load_protocol(profile=PROFILE) -> dict:
         "diagnosis": diagnosis_prompt.format(disease_labels=json.dumps(diagnoses, ensure_ascii=False, indent=2)),
         "tool_selection": tool_prompt.format(task_whitelist=json.dumps(tools, ensure_ascii=False, indent=2)),
     }
-    for task, spec in predictions.items():
+    for task, spec in PREDICTIONS.items():
         systems[task] = (
             "You are a general obstetrician. Complete the specified prediction using the patient information.\n"
             f"Prediction target: {spec['target']}\nPrediction time point: {spec['cutoff']}\n"
@@ -143,8 +127,8 @@ def load_protocol(profile=PROFILE) -> dict:
             "Do not include probabilities, explanations, advice, extra fields or Markdown."
         )
     return {
-        "profile": profile,
-        "protocol_version": version,
+        "profile": PROFILE,
+        "protocol_version": VERSION,
         "specialty_id": SPECIALTY,
         "tool_catalog_version": tool_catalogue["catalog_version"],
         "prompt_language": "en",
@@ -152,21 +136,16 @@ def load_protocol(profile=PROFILE) -> dict:
         "diagnosis_source_aliases": diagnosis_catalogue.get("source_aliases", {}),
         "diagnosis_labels": diagnoses,
         "tools": tools,
-        "prediction_targets": copy.deepcopy(predictions),
+        "prediction_targets": copy.deepcopy(PREDICTIONS),
         "systems": systems,
     }
 
 
 def validate_protocol(protocol, profile=PROFILE):
-    """Require the selected protocol's version, targets, prompts and clinical catalogues."""
+    """Require the supported protocol's version, targets, prompts and clinical catalogues."""
     expected = load_protocol(profile)
     for field, value in expected.items():
         stored = protocol[field]
-        if profile == LEGACY_PROFILE and field in {"diagnosis_catalog_version", "tool_catalog_version"}:
-            # Historical catalogues retain their namespace; content and revision stay exact.
-            namespace, separator, revision = stored.partition("-")
-            if namespace and separator and revision == value.partition("-")[2]:
-                continue
         if stored != value:
             raise ValueError(f"Protocol snapshot differs from {profile}: {field}")
 

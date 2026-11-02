@@ -201,7 +201,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="off",
         help=(
             "Constrain vLLM generation with the exact per-task JSON Schema. "
-            "The default remains off for historical CLI compatibility; active vLLM shell workflows enable json-schema."
+            "Disabled by default; the vLLM shell workflows enable json-schema."
         ),
     )
     parser.add_argument("--device", default="cuda" if cuda_available() else "cpu")
@@ -339,11 +339,19 @@ def load_rows(
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     buckets: dict[str, list[dict[str, Any]]] = defaultdict(list)
     with path.open("r", encoding="utf-8") as f:
-        for line in f:
-            row = json.loads(line)
-            task_key = row.get("task_key")
-            if task_key not in tasks:
-                continue
+        for line_number, line in enumerate(f, start=1):
+            try:
+                row = json.loads(line)
+                if not isinstance(row, dict):
+                    raise ValueError("expected a JSON object")
+                task_key = row.get("task_key")
+                if task_key not in tasks:
+                    continue
+                if row.get("metadata") is not None and not isinstance(row["metadata"], dict):
+                    raise ValueError("metadata must be an object")
+                row_output_schema_version(row)
+            except ValueError as exc:
+                raise ValueError(f"{path}:{line_number}: invalid twelve-task input: {exc}") from exc
             buckets[task_key].append(row)
 
     selected: list[dict[str, Any]] = []

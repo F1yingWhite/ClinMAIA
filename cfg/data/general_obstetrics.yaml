@@ -12,4 +12,3 @@ export_annotation_inputs: false
 training_exclusions: null
 training_information_policy: null
 include_diagnosis: false
-training_recoveries: null

@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 import inspect
 import json
-import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -24,18 +23,12 @@ TRAINING_INTERFACE_VERSION = "clinmaia-text-training-en-v2.0.0"
 
 
 def _matches_training_interface(provenance: Any) -> bool:
-    """Require the current prompt and target revisions under one source namespace."""
-    if not isinstance(provenance, dict):
-        return False
-    prompt_version = provenance.get("prompt_version")
-    if not isinstance(prompt_version, str):
-        return False
-    prompt_suffix = PROMPT_VERSION.partition("-")[2]
-    match = re.fullmatch(rf"([A-Za-z_][A-Za-z0-9_]*)-{re.escape(prompt_suffix)}", prompt_version)
-    if match is None:
-        return False
-    training_suffix = TRAINING_INTERFACE_VERSION.partition("-")[2]
-    return provenance.get("training_interface_version") == f"{match.group(1)}-{training_suffix}"
+    """Require the current prompt and training interface."""
+    return (
+        isinstance(provenance, dict)
+        and provenance.get("prompt_version") == PROMPT_VERSION
+        and provenance.get("training_interface_version") == TRAINING_INTERFACE_VERSION
+    )
 
 
 def load_json_or_jsonl(path: str) -> list[dict[str, Any]]:

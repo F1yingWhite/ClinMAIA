@@ -111,7 +111,7 @@ uv run --no-sync clinmaia text demo --out outputs/examples/demo_metrics.json
 
 运行前替换模型、数据集、清单、采样计划和缓存占位路径。自适应训练配置读取 `CLINMAIA_MODEL_PATH`，以及 `CLINMAIA_STAGE_DATA_ROOT` 或 `CLINMAIA_M503_DATA_ROOT`。启动器中需明确设置可见 GPU 和进程数。补充表 S36 记录论文各智能体的训练设置；仓库模板和其他模型命令需配置各自的运行参数及来源记录。
 
-对于存放在仓库外的已审核训练数据，将 `CLINMAIA_TRAINING_ROOT` 设为数据目录。Agent SFT 也支持用 `CLINMAIA_READONLY_TRAINING_ROOT` 指定只读挂载。`train.check-data --training-root` 可为该命令指定数据路径。仓库内的数据集使用各读取器文档中指定的路径。
+在训练配置中设置数据路径。运行 `train.check-data` 时，通过 `--training-root` 或 `CLINMAIA_TRAINING_ROOT` 指定数据根目录。
 
 ### 推理与评估
 

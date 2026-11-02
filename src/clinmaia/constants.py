@@ -24,8 +24,6 @@ class TaskSpec:
     json_example: str | None = None
 
 
-PROMPT_VERSION = "clinmaia-twelve-task-en-v2.0.0"
-
 TEXT_SYSTEM_PROMPT = "You are an obstetric time-series and fetal monitoring prediction assistant. Complete the specified task using only the input and return only a JSON object."
 IMAGE_SYSTEM_PROMPT = "You are an obstetric CTG image interpretation and risk prediction assistant. Complete the specified task using only the CTG image and return only a JSON object."
 TIME_SERIES_IMAGE_SYSTEM_PROMPT = "You are an obstetric prediction assistant for time-series images and structured information. Complete the specified task using only the images and input summary and return only a JSON object."

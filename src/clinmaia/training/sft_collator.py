@@ -6,7 +6,6 @@ import copy
 import importlib
 import inspect
 import io
-import re
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -123,7 +122,18 @@ def build_assistant_only_labels(
     return labels
 
 
-def mask_declared_json_null_values(
+def _validate_supervision_format(examples: list[dict[str, Any]]) -> None:
+    for example in examples:
+        supervision = example.get("supervision")
+        if supervision is None:
+            continue
+        if not isinstance(supervision, dict):
+            raise ValueError("supervision must be an object")
+        if "masked_json_null_fields" in supervision:
+            raise ValueError("masked_json_null_fields is not supported; use masked_json_value_spans")
+
+
+def mask_declared_json_value_spans(
     processor: Any,
     batch: dict[str, torch.Tensor],
     examples: list[dict[str, Any]],
@@ -132,24 +142,21 @@ def mask_declared_json_null_values(
 
     Fixed-shape outputs may replace an unknown numeric target with a random
     in-range value. ``masked_json_value_spans`` identifies those exact value
-    character spans so no placeholder token contributes to loss. The legacy
-    ``masked_json_null_fields`` contract remains supported.
+    character spans so no placeholder token contributes to loss.
     """
+    _validate_supervision_format(examples)
     tokenizer = get_tokenizer(processor)
     for row_index, example in enumerate(examples):
         supervision = example.get("supervision") or {}
-        fields = supervision.get("masked_json_null_fields") or []
         declared_spans = supervision.get("masked_json_value_spans") or []
-        if not fields and not declared_spans:
+        if not declared_spans:
             continue
-        if not all(isinstance(field, str) and field for field in fields):
-            raise ValueError("masked_json_null_fields must contain non-empty field names")
         messages = example.get("messages") or []
         if not messages or not isinstance(messages[-1], dict):
-            raise ValueError("missing assistant message for masked JSON null values")
+            raise ValueError("missing assistant message for masked JSON value spans")
         response = messages[-1].get("content")
         if not isinstance(response, str):
-            raise ValueError("masked JSON null values require a text assistant message")
+            raise ValueError("masked JSON value spans require a text assistant message")
 
         spans: list[tuple[int, int]] = []
         for item in declared_spans:
@@ -162,11 +169,6 @@ def mask_declared_json_null_values(
             if expected is not None and response[start:end] != expected:
                 raise ValueError(f"masked JSON value span text mismatch: {item!r}")
             spans.append((start, end))
-        for field in fields:
-            matches = list(re.finditer(rf'"{re.escape(field)}"\s*:\s*(null)', response))
-            if not matches:
-                raise ValueError(f"declared masked null field is absent or non-null: {field}")
-            spans.extend(match.span(1) for match in matches)
         encoded_response = tokenizer(response, add_special_tokens=False, return_offsets_mapping=True)
         response_ids = list(encoded_response["input_ids"])
         offsets = list(encoded_response["offset_mapping"])
@@ -177,7 +179,7 @@ def mask_declared_json_null_values(
             if valid_ids[candidate : candidate + len(response_ids)] == response_ids:
                 start = candidate
         if start < 0:
-            raise ValueError("assistant response tokens not found while masking declared JSON null values")
+            raise ValueError("assistant response tokens not found while masking declared JSON value spans")
         for token_index, (char_start, char_end) in enumerate(offsets):
             if any(char_end > span_start and char_start < span_end for span_start, span_end in spans):
                 batch["labels"][row_index, valid_positions[start + token_index]] = IGNORE_INDEX
@@ -246,6 +248,7 @@ class MultimodalSFTCollator:
         return self.preprocessed_cache is not None and key is not None and key in self.preprocessed_cache
 
     def _cached_features(self, examples: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        _validate_supervision_format(examples)
         if self.preprocessed_cache is None:
             raise RuntimeError("Preprocessed feature cache is not initialized")
         features = []
@@ -750,7 +753,7 @@ class MultimodalSFTCollator:
     ) -> dict[str, torch.Tensor]:
         # Static micro-batches and centralized preprocessing call collate_examples
         # directly, so declared missing-target spans must be masked here too.
-        mask_declared_json_null_values(self.processor, batch, examples)
+        mask_declared_json_value_spans(self.processor, batch, examples)
         supervised_token_count(batch)
         return batch
 
@@ -760,6 +763,7 @@ class MultimodalSFTCollator:
         *,
         pad_to_length: int | None = None,
     ) -> dict[str, torch.Tensor]:
+        _validate_supervision_format(examples)
         cached = self.preprocessed_cache is not None and all(self.has_preprocessed(example) for example in examples)
         if cached:
             batch = self.collate_preprocessed(examples, pad_to_length=pad_to_length)

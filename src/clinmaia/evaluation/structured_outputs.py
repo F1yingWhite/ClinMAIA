@@ -10,21 +10,16 @@ import math
 import re
 from typing import Any
 
-LEGACY_SCHEMA_VERSION = "clinmaia-12task-output-v1"
 SCHEMA_VERSION = "clinmaia-12task-output-en-v2"
+DATA_PROMPT_VERSION = "clinmaia-twelve-task-en-v2.0.0"
 JSON_SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema"
-_OUTPUT_SCHEMA_VERSION_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*-12task-output-(v1|en-v2)")
 
 
 def canonical_schema_version(schema_version: str) -> str:
-    """Select an exact schema revision independently of its source namespace.
-
-    This value is only for parsing; retain the source declaration in provenance.
-    """
-    match = _OUTPUT_SCHEMA_VERSION_PATTERN.fullmatch(schema_version) if isinstance(schema_version, str) else None
-    if match is None:
+    """Require the supported output schema."""
+    if schema_version != SCHEMA_VERSION:
         raise ValueError(f"Unsupported output schema version: {schema_version!r}")
-    return LEGACY_SCHEMA_VERSION if match.group(1) == "v1" else SCHEMA_VERSION
+    return SCHEMA_VERSION
 
 
 def _object_schema(properties: dict[str, dict[str, Any]], required: list[str]) -> dict[str, Any]:
@@ -64,7 +59,7 @@ TASK_JSON_SCHEMAS: dict[str, dict[str, Any]] = {
         ["target_sd", "target_pi"],
     ),
     "task5": _object_schema(
-        {"ctg_grade": {"type": "string", "enum": ["I类", "II类", "III类"]}},
+        {"ctg_grade": {"type": "string", "enum": ["Category I", "Category II", "Category III"]}},
         ["ctg_grade"],
     ),
     "task6": _object_schema(
@@ -75,7 +70,7 @@ TASK_JSON_SCHEMAS: dict[str, dict[str, Any]] = {
         {
             "delivery_outcome_type": {
                 "type": "string",
-                "enum": ["阴道分娩", "剖宫产", "助产分娩"],
+                "enum": ["Vaginal delivery", "Caesarean delivery", "Assisted vaginal delivery"],
             }
         },
         ["delivery_outcome_type"],
@@ -89,7 +84,7 @@ TASK_JSON_SCHEMAS: dict[str, dict[str, Any]] = {
         ["apgar_1m"],
     ),
     "task10": _object_schema(
-        {"asphyxia_risk_label": {"type": "string", "enum": ["阴性", "阳性"]}},
+        {"asphyxia_risk_label": {"type": "string", "enum": ["negative", "positive"]}},
         ["asphyxia_risk_label"],
     ),
     "task11": _object_schema(
@@ -107,26 +102,16 @@ TASK_JSON_SCHEMAS: dict[str, dict[str, Any]] = {
 }
 
 
-LEGACY_TASK_JSON_SCHEMAS = copy.deepcopy(TASK_JSON_SCHEMAS)
-for _task_key, _field, _values in (
-    ("task5", "ctg_grade", ["Category I", "Category II", "Category III"]),
-    ("task7", "delivery_outcome_type", ["Vaginal delivery", "Caesarean delivery", "Assisted vaginal delivery"]),
-    ("task10", "asphyxia_risk_label", ["negative", "positive"]),
-):
-    TASK_JSON_SCHEMAS[_task_key]["properties"][_field]["enum"] = _values
-
-
 def row_output_schema_version(row: dict[str, Any]) -> str:
-    """Select the declared output version; unversioned frozen rows retain v1."""
+    """Validate declared schemas and use the current schema when omitted."""
     metadata = row.get("metadata") or {}
-    declared = row.get("output_schema_version")
-    if declared is None:
-        declared = metadata.get("output_schema_version")
-    if declared is not None:
-        canonical_schema_version(declared)
-        return declared
-    prompt_version = str(row.get("prompt_version") or metadata.get("prompt_version") or "")
-    return SCHEMA_VERSION if "-en-v2" in prompt_version else LEGACY_SCHEMA_VERSION
+    for declared in (row.get("output_schema_version"), metadata.get("output_schema_version")):
+        if declared is not None:
+            canonical_schema_version(declared)
+    for declared in (row.get("prompt_version"), metadata.get("prompt_version")):
+        if declared is not None and declared != DATA_PROMPT_VERSION:
+            raise ValueError(f"Unsupported twelve-task prompt version: {declared!r}")
+    return SCHEMA_VERSION
 
 
 class StructuredOutputError(ValueError):
@@ -164,14 +149,13 @@ def get_task_json_schema(task_key: str, *, schema_version: str = SCHEMA_VERSION)
     """Return an isolated JSON Schema copy for one task."""
 
     try:
-        canonical_version = canonical_schema_version(schema_version)
+        canonical_schema_version(schema_version)
     except ValueError as exc:
         raise StructuredOutputError(
             task_key, "unknown_schema_version", f"unsupported schema version: {schema_version}"
         ) from exc
-    schemas = LEGACY_TASK_JSON_SCHEMAS if canonical_version == LEGACY_SCHEMA_VERSION else TASK_JSON_SCHEMAS
     try:
-        return copy.deepcopy(schemas[task_key])
+        return copy.deepcopy(TASK_JSON_SCHEMAS[task_key])
     except KeyError as exc:
         raise StructuredOutputError(task_key, "unknown_task", "no output schema is registered") from exc
 
@@ -246,21 +230,9 @@ def parse_strict_prediction(task_key: str, raw_text: str, *, schema_version: str
     return validate_prediction_payload(task_key, value, schema_version=schema_version)
 
 
-_BARE_ENUM_RECOVERY: dict[str, tuple[str, tuple[str, ...]]] = {
-    "task5": ("ctg_grade", ("I类", "II类", "III类")),
-    "task10": ("asphyxia_risk_label", ("阴性", "阳性")),
-}
-
-_UNQUOTED_OBJECT_ENUM_RECOVERY: dict[str, dict[str, str]] = {
-    "task5": {
-        "I类": "I类",
-        "Ⅰ类": "I类",
-        "II类": "II类",
-        "Ⅱ类": "II类",
-        "III类": "III类",
-        "Ⅲ类": "III类",
-    },
-    "task10": {"阴性": "阴性", "阳性": "阳性"},
+_BARE_ENUM_RECOVERY: dict[str, str] = {
+    "task5": "ctg_grade",
+    "task10": "asphyxia_risk_label",
 }
 
 
@@ -269,7 +241,7 @@ def _recover_complete_bare_enum(
 ) -> dict[str, Any] | None:
     if task_key not in _BARE_ENUM_RECOVERY:
         return None
-    field = _BARE_ENUM_RECOVERY[task_key][0]
+    field = _BARE_ENUM_RECOVERY[task_key]
     schema = get_task_json_schema(task_key, schema_version=schema_version)
     canonical_values = schema["properties"][field]["enum"]
     stripped = raw_text.strip()
@@ -285,16 +257,11 @@ def _recover_complete_bare_enum(
 
     # Accept an unquoted enum only in a complete single-field object,
     # e.g. {"ctg_grade": Category II}.
-    accepted_object_values = (
-        _UNQUOTED_OBJECT_ENUM_RECOVERY[task_key]
-        if canonical_schema_version(schema_version) == LEGACY_SCHEMA_VERSION
-        else {value: value for value in canonical_values}
-    )
-    alternatives = "|".join(re.escape(value) for value in accepted_object_values)
+    alternatives = "|".join(re.escape(value) for value in canonical_values)
     object_pattern = rf'\{{\s*"{re.escape(field)}"\s*:\s*({alternatives})\s*\}}'
     match = re.fullmatch(object_pattern, stripped)
     if match is not None:
-        return {field: accepted_object_values[match.group(1)]}
+        return {field: match.group(1)}
     return None
 
 
@@ -325,8 +292,6 @@ def recover_bare_enum_prediction(
 __all__ = [
     "JSON_SCHEMA_DRAFT",
     "SCHEMA_VERSION",
-    "LEGACY_SCHEMA_VERSION",
-    "LEGACY_TASK_JSON_SCHEMAS",
     "row_output_schema_version",
     "TASK_JSON_SCHEMAS",
     "StructuredOutputError",

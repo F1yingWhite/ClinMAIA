@@ -1,6 +1,4 @@
-"""Twelve-task names, generation guards and output fields.
-
-PROMPT_VERSION distinguishes English guards from historical Chinese prompts."""
+"""Twelve-task names, generation guards and output fields."""
 
 from __future__ import annotations
 
@@ -93,7 +91,7 @@ TASK_EXTRA_INSTRUCTIONS = {
     ),
 }
 
-TASK3_LEGACY_MM_EXTRA_INSTRUCTION = TASK_EXTRA_INSTRUCTIONS["task3"].replace("centimetres (cm)", "millimetres (mm)")
+TASK3_MM_EXTRA_INSTRUCTION = TASK_EXTRA_INSTRUCTIONS["task3"].replace("centimetres (cm)", "millimetres (mm)")
 
 TASK3_STANDARD_UNIT_PATTERN = re.compile(
     r"""["']?standard_unit["']?\s*[:=]\s*["']?\s*"""

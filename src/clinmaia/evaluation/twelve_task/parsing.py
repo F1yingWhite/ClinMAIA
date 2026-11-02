@@ -355,9 +355,10 @@ def parse_model_prediction_with_provenance(
 
     Metrics may include unambiguous recoveries, but callers can distinguish them
     from exact schema-conformant JSON through the returned parse mode.  The
-    narrow bare-enum repair runs before the historical tolerant parser so the
+    narrow bare-enum repair runs before the tolerant JSON parser so the
     known missing-quote failure has a stable, auditable reason.
     """
+    canonical_schema_version(schema_version)
     parse_errors: list[tuple[str, Exception]] = []
     try:
         return normalize_prediction(
@@ -373,11 +374,7 @@ def parse_model_prediction_with_provenance(
         parse_errors.append(("recovered_bare_enum", exc))
     try:
         prediction = parse_model_prediction(task_key, raw_text)
-        validated = (
-            english_task_target(task_key, prediction)
-            if canonical_schema_version(schema_version) == SCHEMA_VERSION
-            else prediction
-        )
+        validated = english_task_target(task_key, prediction)
         validate_prediction_payload(task_key, validated, schema_version=schema_version)
         return prediction, "recovered_legacy_json"
     except (ValueError, TypeError, KeyError) as exc:

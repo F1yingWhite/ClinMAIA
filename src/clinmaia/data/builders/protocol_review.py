@@ -127,6 +127,14 @@ def reviewed_training_exclusions(path, source, policy_path=None):
     return result
 
 
+def _meaningful_timeline(records):
+    descriptors = {"ga_weeks", "gestational_week_bin", "record_type", "subject", "duplicate_source_components"}
+    return any(
+        any(k not in descriptors and v is not None and v != "" and v != [] and v != {} for k, v in row.items())
+        for row in records
+    )
+
+
 def verify_excluded_training_input(original, binding, row_number, protocol):
     """Recheck an existing exclusion against the bound original clinical input."""
     from clinmaia.data.clinical_records import unpack_records
@@ -158,8 +166,6 @@ def verify_excluded_training_input(original, binding, row_number, protocol):
             raise ValueError("Information exclusion differs from actual clinical input")
         return
     if binding["_reason"] == "no_clinical_timeline_values":
-        from clinmaia.data.builders.protocol_recovery import meaningful_timeline
-
         snapshots = [
             e["content"]
             for e in payload["evidence_items"]
@@ -168,7 +174,7 @@ def verify_excluded_training_input(original, binding, row_number, protocol):
         if binding["task_id"] != "M1-05" or len(snapshots) != 1:
             raise ValueError("Invalid placeholder-timeline exclusion")
         records = unpack_records(snapshots[0]["records"])
-        if not records or meaningful_timeline(records):
+        if not records or _meaningful_timeline(records):
             raise ValueError("Excluded prenatal timeline is not solely descriptors")
         return
     if binding["task_id"] != "M1-05":
@@ -183,9 +189,9 @@ def verify_excluded_training_input(original, binding, row_number, protocol):
 
 
 def reviewed_prediction_contract(original, reference, value, lineage, protocol):
-    """Bind v3 supervision and input availability to a reviewed source case."""
+    """Bind supervision and input availability to a reviewed source case."""
     if protocol["profile"] != PROFILE:
-        return
+        raise ValueError(f"Unsupported general-obstetrics protocol: {protocol['profile']}; expected {PROFILE}")
     meta = original["metadata"]
     task = meta["task_id"]
     review = reference["prediction_review"]

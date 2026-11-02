@@ -15,7 +15,6 @@ import polars as pl
 SCHEMA_VERSION = 1
 BUILDER_NAME = "all_training_sft"
 BUILDER_VERSION = "all_training_sft_v2_multi_image"
-SUPPORTED_BUILDER_VERSIONS = frozenset({"all_training_sft_v1", BUILDER_VERSION})
 PUBLICATION_MANIFEST_NAME = "SEAWEEDFS_PUBLICATION.json"
 READY_NAME = "READY"
 
@@ -122,7 +121,7 @@ def verify_training_manifest(
     if (
         manifest.get("schema_version") != SCHEMA_VERSION
         or manifest.get("builder") != BUILDER_NAME
-        or manifest.get("builder_version") not in SUPPORTED_BUILDER_VERSIONS
+        or manifest.get("builder_version") != BUILDER_VERSION
         or manifest.get("sealed") is not True
         or manifest.get("has_test_artifact") is not False
         or manifest.get("test_samples") != 0

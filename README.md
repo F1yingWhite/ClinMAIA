@@ -111,7 +111,7 @@ The [training recipes](cfg/training/README.md) document the launchers and requir
 
 Replace model, dataset, manifest, sampling-plan and cache placeholders before launching a run. The adaptive recipes use `CLINMAIA_MODEL_PATH` and `CLINMAIA_STAGE_DATA_ROOT` or `CLINMAIA_M503_DATA_ROOT`. Configure visible GPUs and process counts explicitly in the launchers. Supplementary Table S36 records the manuscript's agent-specific training settings; repository templates and alternative model commands require their own configuration and provenance.
 
-For reviewed training datasets stored outside the repository, set `CLINMAIA_TRAINING_ROOT` to the data directory. Agent SFT also accepts `CLINMAIA_READONLY_TRAINING_ROOT` for a read-only mount. `train.check-data --training-root` sets the path for that command. For repository-local datasets, use the paths documented by their loaders.
+Set dataset paths in the training configuration. For `train.check-data`, supply `--training-root` or set `CLINMAIA_TRAINING_ROOT`.
 
 ### Inference and evaluation
 

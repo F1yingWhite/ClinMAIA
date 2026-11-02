@@ -10,6 +10,8 @@ from clinmaia.clinical.general_obstetrics import PROFILE, contained_media, read_
 
 class S3ProtocolDataset:
     def __init__(self, root, *, profile=PROFILE, required_task_types=(), require_review=True):
+        if profile != PROFILE:
+            raise ValueError(f"Unsupported general-obstetrics protocol: {profile}; expected {PROFILE}")
         self.root = Path(root).resolve(strict=True)
         self.protocol = json.loads((self.root / "PROTOCOL.json").read_text())
         self.manifest = json.loads((self.root / "MANIFEST.json").read_text())
@@ -140,6 +142,8 @@ def load_s3_protocol_datasets(data_cfg, *, do_eval=False):
 
 def iter_s3_protocol_inputs(root, split, *, profile=PROFILE):
     """Yield public inference messages with real image paths, without reading labels."""
+    if profile != PROFILE:
+        raise ValueError(f"Unsupported general-obstetrics protocol: {profile}; expected {PROFILE}")
     if split not in {"val", "test", "hva100"}:
         raise ValueError("Inference split must be val, test or hva100")
     root = Path(root).resolve(strict=True)

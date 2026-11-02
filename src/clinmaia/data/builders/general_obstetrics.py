@@ -99,7 +99,14 @@ def prediction_reference(
 
 
 def build(config):
-    """Build a new protocol version from reviewed source rows and protected labels."""
+    """Build protocol data from reviewed source rows and protected labels."""
+    if config.get("protocol_dir") is not None:
+        raise ValueError("Only the packaged clinical protocol is supported")
+    protocol = load_protocol(config.get("protocol_profile", PROFILE))
+    if "training_recoveries" in config:
+        raise ValueError("training_recoveries is unsupported; correct source inputs before prediction review")
+    if "empty_training_exclusions" in config:
+        raise ValueError("empty_training_exclusions is unsupported; use training_exclusions")
     for key, default in (
         ("include_diagnosis", True),
         ("include_tool_selection", False),
@@ -118,17 +125,9 @@ def build(config):
     source_review = json.loads((source / "REVIEW.json").read_text())
     if source_review.get("training_allowed") is not True or not (source / "READY").is_file():
         raise ValueError("Source clinical view has not passed its existing research review")
-    if config.get("protocol_dir") is not None:
-        raise ValueError("Only the packaged clinical protocol is supported")
-    protocol = load_protocol(config.get("protocol_profile", PROFILE))
     task_types = ["prediction"]
     if config.get("include_diagnosis", True):
         task_types.append("diagnosis")
-    recovery_file = config.get("training_recoveries")
-    if protocol["profile"] == PROFILE and recovery_file:
-        raise ValueError("v3 consumes final reviewed inputs; apply source corrections before prediction review")
-    recoveries = json.loads(project_path(recovery_file).read_text()) if recovery_file else {}
-    consumed_recoveries = set()
     if config.get("include_tool_selection", False):
         task_types.append("tool_selection")
     annotations = {}
@@ -143,7 +142,7 @@ def build(config):
     references = unique_index(source_private / "references.jsonl", ("sample_id",))
     excluded = set(json.loads((source_private / "excluded_patients.json").read_text()))
     training_exclusions = reviewed_training_exclusions(
-        config.get("training_exclusions", config.get("empty_training_exclusions")),
+        config.get("training_exclusions"),
         source,
         config.get("training_information_policy"),
     )
@@ -288,20 +287,6 @@ def build(config):
                 reviewed_prediction_contract(original, ref, reference, source_lineage, protocol)
                 patients[split].add(patient)
                 payload, removed = clinical_payload(original, protocol)
-                if split == "train" and sid in recoveries:
-                    from clinmaia.data.builders.protocol_recovery import apply_recovery
-
-                    repair = recoveries[sid]
-                    binding = repair["lineage"]
-                    if (
-                        binding["source_row"] != row_number
-                        or binding["patient"] != patient
-                        or binding["source_episode_ref"] != source_lineage.get("source_episode_ref")
-                        or Path(binding["source_file"]).resolve() != input_file
-                    ):
-                        raise ValueError("Recovery patient, episode or original row mismatch")
-                    payload = apply_recovery(payload, original, repair)
-                    consumed_recoveries.add(sid)
                 removals.update(item["path"].rsplit("/", 1)[-1] for item in removed)
                 ledgers["input_changes"].write(
                     dumps(
@@ -394,7 +379,7 @@ def build(config):
                                     "labels": None,
                                     "label_status": status,
                                     "evidence_ids": [e["evidence_id"] for e in payload["evidence_items"]],
-                                    "reason": "No reviewed current-input annotation; legacy discharge labels were not converted",
+                                    "reason": "No reviewed current-input annotation",
                                 }
                             )
                             + "\n"
@@ -412,10 +397,6 @@ def build(config):
     for kind, supplied in annotations.items():
         if supplied.keys() != consumed[kind]:
             raise ValueError(f"Unused {kind} annotations: wrong sample, split, or source dataset")
-    if consumed_recoveries != recoveries.keys():
-        raise ValueError("Unused training recovery")
-    if recovery_file:
-        shutil.copyfile(project_path(recovery_file), private / "training_recoveries.json")
     if consumed_training_exclusions != training_exclusions.keys():
         raise ValueError("Reviewed training exclusions were not fully consumed")
     for left, right in (("train", "val"), ("train", "test"), ("val", "test"), ("train", "hva100"), ("val", "hva100")):
@@ -444,14 +425,9 @@ def build(config):
         "development_exclusion_reasons_nonexclusive": dict(exclusion_counts),
         "development_selection": "Original val partition excluding fixed HVA patients, source conflicts, provisional or missing prediction references; full test retained",
         "checksums_computed": False,
-        "clinical_review": (
-            "Source prediction reviews bind task targets, population and evidence availability; generated results require an independent audit"
-            if protocol["profile"] == PROFILE
-            else "Historical v2 migration preserves source labels and temporal limitations"
-        ),
+        "clinical_review": "Source prediction reviews bind task targets, population and evidence availability; generated results require an independent audit",
         "diagnosis_target": "current_diagnosis",
         "training_started": False,
-        "recovered_training_cases": len(consumed_recoveries),
     }
     write_json(private / "label_distribution.json", dict(label_counts))
     write_json(output / "MANIFEST.json", manifest)

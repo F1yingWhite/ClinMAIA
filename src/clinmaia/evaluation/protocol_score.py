@@ -5,7 +5,7 @@ import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from clinmaia.clinical.general_obstetrics import LEGACY_PROFILE, PROFILE, validate_protocol, write_json
+from clinmaia.clinical.general_obstetrics import PROFILE, validate_protocol, write_json
 from clinmaia.data.builders.protocol_review import unique_index
 from clinmaia.data.general_obstetrics import iter_s3_protocol_inputs
 from clinmaia.evaluation.study_metrics import parse_output
@@ -123,7 +123,6 @@ def score(root, split, predictions_file, references_file, *, profile=PROFILE):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("--protocol-profile", choices=[PROFILE, LEGACY_PROFILE], default=PROFILE)
     parser.add_argument("--split", choices=("val", "test", "hva100"), required=True)
     parser.add_argument("--predictions", type=Path, required=True)
     parser.add_argument("--references", type=Path, required=True)
@@ -131,7 +130,7 @@ def main():
     args = parser.parse_args()
     if args.output.exists():
         raise FileExistsError("Do not overwrite existing scores")
-    result = score(args.root, args.split, args.predictions, args.references, profile=args.protocol_profile)
+    result = score(args.root, args.split, args.predictions, args.references, profile=PROFILE)
     write_json(args.output, result)
 
 

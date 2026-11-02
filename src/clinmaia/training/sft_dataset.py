@@ -15,6 +15,7 @@ from clinmaia.training.datasets import (
     expand_shard_paths,
     replace_message_image_payloads,
     task_stratified_jsonl_indices,
+    validate_sft_versions,
 )
 
 
@@ -82,6 +83,7 @@ def parse_sft_row(raw: str | bytes, *, source: str) -> dict[str, Any]:
         raise ValueError(f"{source}: invalid JSON record") from exc
     if not isinstance(row, dict):
         raise ValueError(f"{source}: expected a JSON object")
+    validate_sft_versions(row, source=source)
     messages = row.get("messages")
     if not isinstance(messages, list) or not messages:
         raise ValueError(f"{source}: messages must be a nonempty list")

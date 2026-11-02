@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any, cast
 
-from clinmaia.clinical.general_obstetrics import LEGACY_PROFILE, PROFILE
+from clinmaia.clinical.general_obstetrics import PROFILE
 from clinmaia.models.loader import build_model_load_kwargs, build_quant_config, model_auto_class, read_model_config
 from clinmaia.models.patches import patch_remote_model_class, prepare_quantized_model_for_lora
 from clinmaia.models.tokenizer import align_model_token_config, get_tokenizer, load_processor
@@ -95,7 +95,7 @@ def main(argv: list[str] | None = None) -> None:
         if peft_cfg.get("initial_adapter_path"):
             raise ValueError("This numeric release entry requires a new adapter from the base model")
     protocol_datasets: Any = None
-    if numeric_input or data_cfg.get("dataset_profile") in {PROFILE, LEGACY_PROFILE}:
+    if numeric_input or data_cfg.get("dataset_profile") == PROFILE:
         if train_cfg.get("assistant_only_loss") is not True:
             raise ValueError("S3 protocol training requires assistant_only_loss=true")
         # Validate supervision before loading weights; public val/test are input-only.

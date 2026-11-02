@@ -1,4 +1,4 @@
-"""Prepare twelve-task messages using the historical units and compaction rules."""
+"""Prepare twelve-task messages using declared units and compaction rules."""
 
 from __future__ import annotations
 
@@ -6,11 +6,10 @@ import copy
 import json
 from typing import Any
 
-from clinmaia.constants import SOURCE_TASK_LABEL_ALIASES
-from clinmaia.evaluation.structured_outputs import LEGACY_SCHEMA_VERSION, SCHEMA_VERSION, canonical_schema_version
+from clinmaia.evaluation.structured_outputs import SCHEMA_VERSION, canonical_schema_version
 from clinmaia.evaluation.twelve_task.contracts import (
     JSON_ONLY_SUFFIX,
-    TASK3_LEGACY_MM_EXTRA_INSTRUCTION,
+    TASK3_MM_EXTRA_INSTRUCTION,
     TASK3_STANDARD_UNIT_PATTERN,
     TASK_EXTRA_INSTRUCTIONS,
 )
@@ -112,27 +111,20 @@ def task3_standard_unit_from_messages(messages: list[dict[str, Any]]) -> str:
         raise ValueError("task3 prompt declares conflicting standard units")
     if units:
         return next(iter(units))
-    # New exports use cm. Legacy sealed rows normally carry an explicit
-    # standard_unit=millimeter marker, so absence must not silently select the
-    # old contract.
+    # Inputs without an explicit unit use centimetres.
     return "cm"
 
 
 def generation_guard_text(
     task_key: str, messages: list[dict[str, Any]] | None = None, *, schema_version: str = SCHEMA_VERSION
 ) -> str:
+    canonical_schema_version(schema_version)
     extra = JSON_ONLY_SUFFIX
     task_extra = TASK_EXTRA_INSTRUCTIONS.get(task_key)
     if task_key == "task3" and messages is not None and task3_standard_unit_from_messages(messages) == "mm":
-        task_extra = TASK3_LEGACY_MM_EXTRA_INSTRUCTION
+        task_extra = TASK3_MM_EXTRA_INSTRUCTION
     if task_extra:
         extra = f"{extra}{task_extra}"
-    if canonical_schema_version(schema_version) == LEGACY_SCHEMA_VERSION:
-        # Legacy output tokens remain exact source values inside English guards.
-        for source_label, english_label in sorted(
-            SOURCE_TASK_LABEL_ALIASES.get(task_key, {}).items(), key=lambda pair: -len(pair[1])
-        ):
-            extra = extra.replace(english_label, source_label)
     return extra
 
 

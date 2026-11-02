@@ -7,7 +7,6 @@ PROTOCOL_BUILD_SOURCES = (
     "src/clinmaia/data/builders/general_obstetrics.py",
     "src/clinmaia/data/builders/protocol_review.py",
     "src/clinmaia/data/builders/protocol_information.py",
-    "src/clinmaia/data/builders/protocol_recovery.py",
     "src/clinmaia/data/clinical_records.py",
     "src/clinmaia/data/builders/protocol_provenance.py",
     "src/clinmaia/clinical/general_obstetrics.py",

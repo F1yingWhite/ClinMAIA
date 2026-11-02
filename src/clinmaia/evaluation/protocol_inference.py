@@ -10,7 +10,7 @@ from pathlib import Path
 
 import aiohttp
 
-from clinmaia.clinical.general_obstetrics import LEGACY_PROFILE, PROFILE, write_json
+from clinmaia.clinical.general_obstetrics import PROFILE, write_json
 from clinmaia.data.general_obstetrics import iter_s3_protocol_inputs
 from clinmaia.evaluation.provenance import protocol_inference_source_paths
 
@@ -134,7 +134,7 @@ async def run(args):
         raise ValueError("concurrency and max_tokens must be positive")
     os.umask(0o077)
     root = args.root.resolve(strict=True)
-    rows = list(iter_s3_protocol_inputs(root, args.split, profile=args.protocol_profile))
+    rows = list(iter_s3_protocol_inputs(root, args.split, profile=PROFILE))
     if any(r["metadata"]["task_type"] != "prediction" for r in rows):
         raise ValueError("This inference run is scoped to three prediction tasks")
     for row in rows:
@@ -146,7 +146,7 @@ async def run(args):
     manifest = {
         "dataset_root": str(root),
         "split": args.split,
-        "protocol_profile": args.protocol_profile,
+        "protocol_profile": PROFILE,
         "rows": len(rows),
         "model": args.model,
         "endpoint": args.endpoint,
@@ -197,7 +197,6 @@ async def run(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("--protocol-profile", choices=[PROFILE, LEGACY_PROFILE], default=PROFILE)
     parser.add_argument("--split", choices=["val", "test", "hva100"], required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--endpoint", help="Required for inference, unused for --validate-only.")
@@ -214,7 +213,7 @@ def main(argv=None):
     if args.validate_only:
         if args.output.exists():
             raise FileExistsError("Use a new audit output directory")
-        report = audit_inputs(args.root, args.split, profile=args.protocol_profile)
+        report = audit_inputs(args.root, args.split, profile=PROFILE)
         args.output.mkdir(parents=True, mode=0o700)
         write_json(args.output / "INPUT_AUDIT.json", report)
         print(json.dumps(report, ensure_ascii=False))

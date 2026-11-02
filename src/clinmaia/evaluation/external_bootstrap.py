@@ -19,7 +19,7 @@ import openpyxl
 from sklearn.metrics import precision_recall_curve, roc_curve
 from threadpoolctl import threadpool_limits
 
-from clinmaia.clinical.general_obstetrics import LEGACY_PROFILE, PROFILE, validate_protocol
+from clinmaia.clinical.general_obstetrics import PROFILE, validate_protocol
 from clinmaia.config import find_repository_root
 from clinmaia.evaluation.binary_metrics import (
     intervals,
@@ -192,7 +192,6 @@ def export_workbook(report, records, comparisons):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", required=True, type=Path, help="Admitted complete-source prediction snapshot")
-    parser.add_argument("--protocol-profile", choices=[PROFILE, LEGACY_PROFILE], default=PROFILE)
     parser.add_argument("--output-name", required=True, help="Dedicated report and protected output directory name")
     parser.add_argument("--patient-clusters", type=Path, required=True)
     parser.add_argument("--patient-audit", type=Path, required=True)
@@ -224,7 +223,7 @@ def main():
     if read(snapshot / "independent_audit/AUDIT.json")["status"] != "PASS_INDEPENDENT_QWEN72_TRANSPORT_REASSESSMENT":
         raise ValueError("Input snapshot has not passed its original audit")
     protocol = read(snapshot / "PROTOCOL.json")
-    validate_protocol(protocol, profile=args.protocol_profile)
+    validate_protocol(protocol, profile=PROFILE)
     patient_audit = read(args.patient_audit)
     if patient_audit["status"] != "PASS_COMPLETE_SOURCE_LOCAL_PATIENT_BINDING":
         raise ValueError("Patient binding audit has not passed")

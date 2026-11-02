@@ -11,8 +11,30 @@ import tarfile
 from pathlib import Path
 from typing import Any, cast
 
-from clinmaia.clinical.general_obstetrics import LEGACY_PROFILE, PROFILE
+from clinmaia.clinical.general_obstetrics import PROFILE
+from clinmaia.constants import CANONICAL_TASK_IDS, TASK_KEYS
+from clinmaia.evaluation.structured_outputs import row_output_schema_version
 from clinmaia.training.runtime_config import assert_path, resolve_project_path
+
+
+def validate_sft_versions(row: dict[str, Any], *, source: str) -> None:
+    """Check declared versions only for rows identified as twelve-task data."""
+    metadata = row.get("metadata")
+    task_metadata = metadata if isinstance(metadata, dict) else {}
+    tasks = (
+        row.get("task_key"),
+        row.get("task_id"),
+        task_metadata.get("task_key"),
+        task_metadata.get("task_id"),
+    )
+    if not any(isinstance(task, str) and (task in TASK_KEYS or task in CANONICAL_TASK_IDS) for task in tasks):
+        return
+    if metadata is not None and not isinstance(metadata, dict):
+        raise ValueError(f"{source}: metadata must be an object")
+    try:
+        row_output_schema_version(row)
+    except ValueError as exc:
+        raise ValueError(f"{source}: {exc}") from exc
 
 
 class JsonlSFTDataset:
@@ -37,11 +59,15 @@ class JsonlSFTDataset:
 
         nonempty_index = 0
         with self.path.open("r", encoding="utf-8") as f:
-            for line in f:
+            for line_number, line in enumerate(f, 1):
                 if not line.strip():
                     continue
                 if selected_indices is None or nonempty_index in selected_indices:
-                    self.rows.append(json.loads(line))
+                    row = json.loads(line)
+                    if not isinstance(row, dict):
+                        raise ValueError(f"{self.path}:line={line_number}: expected a JSON object")
+                    validate_sft_versions(row, source=f"{self.path}:line={line_number}")
+                    self.rows.append(row)
                     if selected_indices is not None and len(self.rows) >= len(selected_indices):
                         break
                     if selected_indices is None and max_samples > 0 and len(self.rows) >= max_samples:
@@ -237,6 +263,9 @@ class TarShardSFTDataset:
                     if extracted is None:
                         raise FileNotFoundError(f"Missing JSON member {member_name} in {shard_path}")
                     row = json.loads(extracted.read().decode("utf-8"))
+                    if not isinstance(row, dict):
+                        raise ValueError(f"{shard_path}:{member_name}: expected a JSON object")
+                    validate_sft_versions(row, source=f"{shard_path}:{member_name}")
                     webdataset_info = row.get("_webdataset") if isinstance(row, dict) else None
                     media = webdataset_info.get("media", []) if isinstance(webdataset_info, dict) else []
                     for item in media:
@@ -270,6 +299,9 @@ class TarShardSFTDataset:
         if extracted is None:
             raise FileNotFoundError(f"Missing JSON member {json_member} in {shard_path}")
         row = json.loads(extracted.read().decode("utf-8"))
+        if not isinstance(row, dict):
+            raise ValueError(f"{shard_path}:{json_member}: expected a JSON object")
+        validate_sft_versions(row, source=f"{shard_path}:{json_member}")
 
         media_by_original_path = {}
         for item in media:
@@ -304,18 +336,10 @@ def load_sft_datasets(
         numeric_cfg = dict(data_cfg, numeric_root=str(resolve_project_path(data_cfg["numeric_root"])))
         return cast(Any, load_numeric_training_dataset(numeric_cfg, do_eval=do_eval))
     dataset_profile = data_cfg.get("dataset_profile")
-    if dataset_profile in {PROFILE, LEGACY_PROFILE}:
+    if dataset_profile == PROFILE:
         from clinmaia.data.general_obstetrics import load_s3_protocol_datasets
 
         return cast(Any, load_s3_protocol_datasets(data_cfg, do_eval=do_eval))
-    if dataset_profile == "s3_general_obstetrics_v1":
-        from clinmaia.data.specialty_records import load_s3_datasets
-
-        return cast(Any, load_s3_datasets(data_cfg, do_eval=do_eval))
-    if dataset_profile == "s3_general_obstetrics_agent_v1":
-        from clinmaia.data.agent_records import load_s3_agent_datasets
-
-        return cast(Any, load_s3_agent_datasets(data_cfg, do_eval=do_eval))
     if dataset_profile is not None:
         raise ValueError(f"Unsupported data.dataset_profile: {dataset_profile!r}")
     max_train = int(data_cfg.get("max_train_samples") or 0)

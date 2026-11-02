@@ -22,7 +22,7 @@ from scipy.stats import beta
 from sklearn.metrics import precision_recall_curve, roc_curve
 from threadpoolctl import threadpool_limits
 
-from clinmaia.clinical.general_obstetrics import LEGACY_PROFILE, PROFILE, validate_protocol
+from clinmaia.clinical.general_obstetrics import PROFILE, validate_protocol
 from clinmaia.evaluation.binary_metrics import (
     METRICS as LABELS,
     intervals,
@@ -381,11 +381,10 @@ def main():
     parser.add_argument(
         "--protocol", required=True, type=Path, help="Protocol snapshot used for these frozen requests and references"
     )
-    parser.add_argument("--protocol-profile", choices=[PROFILE, LEGACY_PROFILE], default=PROFILE)
     args = parser.parse_args()
     out, report = args.private, args.report
     protocol = json.loads(args.protocol.read_text())
-    validate_protocol(protocol, profile=args.protocol_profile)
+    validate_protocol(protocol, profile=PROFILE)
     if (out / "SCORED_CASES.jsonl").exists():
         raise FileExistsError("Scored cases already exist; use a new prepared ablation package")
     os.umask(0o077)
