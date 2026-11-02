@@ -129,9 +129,8 @@ def groups(value):
 
 MISSING = object()
 
-# Only current admission conclusions with explicit examination content are
-# redacted. Historical conditions and nonspecific diagnoses have no invented
-# provenance. Matched spans, rather than entire mixed diagnosis strings, go.
+# Remove only spans attributed to examinations in the current admission.
+# Preserve historical conditions, nonspecific diagnoses and unmatched text.
 DIAGNOSIS_SPANS = [
     (r"妊娠期(?:发生的)?糖尿病(?:A[12]型)?", {"glucose"}),
     (r"(?<!地中海)(?:妊娠合并)?(?:轻度|中度|重度)?贫血", {"cbc"}),

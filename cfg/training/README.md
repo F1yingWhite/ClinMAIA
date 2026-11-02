@@ -9,7 +9,7 @@ Run from the project root with `uv run --no-sync clinmaia COMMAND --config FILE`
 | `cfg/training/joint_lora_resume.yaml` | `train.adaptive-lora` | Resume from `runs/shared_stage1/checkpoint-4098` through step `8196` |
 | `cfg/training/m503_lora.yaml` | `train.adaptive-lora` | M5-03 specialty LoRA, one epoch |
 
-The general-obstetrics recipe requires the [protocol dataset](../../src/clinmaia/data/README.md), model authority, a sampling plan and token lengths. Replace its model, dataset, authority, sampling-plan and cost-cache placeholders.
+The general-obstetrics recipe requires the [protocol dataset](../../src/clinmaia/data/README.md), a model checkpoint inventory (`model.authority_inventory`), a sampling plan and cached token lengths. Set their paths in the YAML before training.
 
 The adaptive recipes read `CLINMAIA_MODEL_PATH` and either `CLINMAIA_STAGE_DATA_ROOT` or `CLINMAIA_M503_DATA_ROOT`. Dataset roots contain `train.jsonl` and `validation.jsonl`, with media available through local paths or `CLINMAIA_FILER_BASE_URL`. Original Chinese label aliases in the YAML bind source dataset values. Resume training requires the complete checkpoint state.
 

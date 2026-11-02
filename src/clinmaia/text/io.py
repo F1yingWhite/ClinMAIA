@@ -48,7 +48,7 @@ def completed_indices(path, rows, task):
         saved_frozen, source_frozen = frozen_identity(record), frozen_identity(source)
         if type(saved_frozen) is not type(source_frozen) or saved_frozen != source_frozen:
             raise ValueError(f"Saved prediction has a different frozen case identity: {path}, row {index}")
-        # An empty answer is an attempted case, not permission to append it twice.
+        # Count saved empty answers as completed attempts when resuming.
         done.add(index)
     return done
 

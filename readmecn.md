@@ -2,7 +2,7 @@
 
 **面向母胎医学纵向临床决策支持的通用多模态智能体。**
 
-本仓库提供 ClinMAIA 论文配套的模型训练、推理与评估代码。Python 分发包名称为 `ClinMAIA`，实现包与命令入口为 `clinmaia`，环境变量前缀为 `CLINMAIA_*`。
+ClinMAIA 论文配套代码，包含模型训练、推理和评估。
 
 [English README](README.md)
 
@@ -17,7 +17,7 @@ ClinMAIA 整合临床文本、影像、生理时间序列和遗传证据，覆�
 - 八个中心的 **240 名临床医生**参与有 AI 辅助和无 AI 辅助的交叉研究。
 - 妊娠期糖尿病识别的内部验证 AUROC 为 **0.945**；AI 辅助使八项主要二分类结局中的六项改善 **3.1–23.2 个百分点**，六项任务的判读时间减少 **3.4–41.9%**。
 
-以上数值概括论文报告的结果。医生研究的主要分类指标为七项不良结局的敏感度和 VBAC 的准确率，各任务队列规模及估计值见补充材料。
+医生研究的主要分类指标为七项不良结局的敏感度和 VBAC 的准确率，各任务队列规模及估计值见补充材料。
 
 | 临床领域 | 论文任务编号 | 任务数 | 示例 |
 | --- | --- | ---: | --- |
@@ -29,11 +29,9 @@ ClinMAIA 整合临床文本、影像、生理时间序列和遗传证据，覆�
 
 完整任务定义见补充表 S2，输入边界及模型配置见 S33–S37，训练和评估方法见补充方法 7–11。
 
-## 仓库范围与目录
+## 代码结构
 
-当前代码提供模型与数据组件、LoRA 训练、CTG 与 Apgar 模型、pH 和时间序列模型、文本生成与评分、协议评估、bootstrap 汇总和结果绘图，同时包含临床提示词、词表和输出约定。
-
-论文描述完整临床智能体系统，本次代码交付覆盖其中的模型训练与评估组件。共享任务 LoRA 配置使用 Qwen3.5-9B 进行结构化生成；CTG、pH 和 Moirai 模块提供专门的开发模型与数值分析。
+本仓库包含 ClinMAIA 的模型训练与评估组件。共享任务 LoRA 配置使用 Qwen3.5-9B 进行结构化生成；CTG、pH 和 Moirai 模块包含独立的开发模型与数值分析。临床提示词、词表和输出格式位于 `clinical/`。
 
 ```text
 src/clinmaia/
@@ -82,7 +80,7 @@ uv sync --locked --group training    # Linux CUDA 训练扩展
 
 ## 快速开始
 
-先查看接口，再配置本地模型和已审核数据：
+查看可用命令及参数：
 
 ```bash
 uv run --no-sync clinmaia --help
@@ -92,7 +90,7 @@ uv run --no-sync clinmaia text --help
 uv run --no-sync clinmaia eval.general-obstetrics --help
 ```
 
-仅使用合成评分和预测数据的指标演示：
+使用合成样例计算指标：
 
 ```bash
 uv run --no-sync clinmaia text demo --out outputs/examples/demo_metrics.json
@@ -113,11 +111,11 @@ uv run --no-sync clinmaia text demo --out outputs/examples/demo_metrics.json
 
 运行前替换模型、数据集、清单、采样计划和缓存占位路径。自适应训练配置读取 `CLINMAIA_MODEL_PATH`，以及 `CLINMAIA_STAGE_DATA_ROOT` 或 `CLINMAIA_M503_DATA_ROOT`。启动器中需明确设置可见 GPU 和进程数。补充表 S36 记录论文各智能体的训练设置；仓库模板和其他模型命令需配置各自的运行参数及来源记录。
 
-外部已审核训练数据的根目录通过 `CLINMAIA_TRAINING_ROOT` 指向现有存储位置；Agent SFT 还支持用 `CLINMAIA_READONLY_TRAINING_ROOT` 指定只读挂载。`train.check-data --training-root` 可显式传入根目录。仓库内的数据集沿用其文档指定位置。
+对于存放在仓库外的已审核训练数据，将 `CLINMAIA_TRAINING_ROOT` 设为数据目录。Agent SFT 也支持用 `CLINMAIA_READONLY_TRAINING_ROOT` 指定只读挂载。`train.check-data --training-root` 可为该命令指定数据路径。仓库内的数据集使用各读取器文档中指定的路径。
 
 ### 推理与评估
 
-[评估说明](src/clinmaia/evaluation/README.md)涵盖输入验证、推理、保护标签评分及结果导出。普通产科推理使用 OpenAI 兼容模型服务；[服务环境模板](cfg/serving/general_obstetrics.env.example)用于配置基座、适配器、GPU 和媒体根目录。
+[评估说明](src/clinmaia/evaluation/README.md)介绍输入验证、推理、参考标签评分及结果导出。普通产科推理使用 OpenAI 兼容模型服务；[服务环境模板](cfg/serving/general_obstetrics.env.example)用于配置基座、适配器、GPU 和媒体根目录。
 
 无需连接模型服务即可检查已准备数据。将 `/path/to/reviewed_dataset` 替换为本地数据目录，并选择新的输出目录：
 
@@ -144,6 +142,6 @@ uv run --no-sync clinmaia eval.general-obstetrics \
 
 指标分母与解析策略按任务确定。文本 Task-8 生成指标使用成功解析病例，并单列失败；三任务评分使用全队列分母并计入失败。候选答案分数不是校准概率。论文的模型评估置信区间使用 1,000 次非参数 bootstrap，重采样应遵循任务的独立评估单位。
 
-复现论文结果时，使用对应的获批数据、已选 checkpoint、记录的提示词、解码设置和冻结评估配置。补充表 S37 列出了运行来源记录字段。
+复现论文结果时，使用对应的获批数据、已选 checkpoint，以及该次实验记录的提示词、解码设置和评估配置。所需运行记录见补充表 S37。
 
-新生成的提示词、词表和输出标识统一使用 `clinmaia` 命名空间。十二任务读取器保留输入声明的 schema 标识，并按版本识别支持的 `v1` 与 `en-v2` 格式。已有数据清单和 checkpoint 保留原有来源记录。
+十二任务读取器支持 `v1` 和 `en-v2` 两种数据格式，保留输入清单中记录的版本标识。

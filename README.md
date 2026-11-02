@@ -2,7 +2,7 @@
 
 **A generalist multimodal agent for longitudinal maternal-fetal decision support.**
 
-This repository contains model training, inference and evaluation code accompanying the ClinMAIA manuscript. The Python distribution is named `ClinMAIA`, with the `clinmaia` implementation package and command-line entrypoint and the `CLINMAIA_*` environment-variable prefix.
+Code accompanying the ClinMAIA manuscript, including model training, inference and evaluation.
 
 [中文说明](readmecn.md)
 
@@ -17,7 +17,7 @@ The study reports:
 - **240 clinicians at eight centres** in a crossover study of assisted and unaided decisions.
 - Internal gestational-diabetes identification AUROC of **0.945**. Clinician assistance improved six of eight primary binary outcomes by **3.1–23.2 percentage points** and reduced interpretation time in six tasks by **3.4–41.9%**.
 
-The figures above summarize the manuscript. The clinician-study primary metrics were sensitivity for seven adverse outcomes and accuracy for VBAC. Task-specific cohort sizes and estimates are reported in the supplementary material.
+The clinician-study primary metrics were sensitivity for seven adverse outcomes and accuracy for VBAC. Task-specific cohort sizes and estimates are reported in the supplementary material.
 
 | Clinical domain | Paper task IDs | Number of tasks | Examples |
 | --- | --- | ---: | --- |
@@ -29,11 +29,9 @@ The figures above summarize the manuscript. The clinician-study primary metrics 
 
 See Supplementary Table S2 for all task definitions, Tables S33–S37 for input boundaries and model configurations, and Methods 7–11 for training and evaluation.
 
-## Repository scope
+## Code layout
 
-The current tree provides reusable model and data components, LoRA training, CTG and Apgar models, pH and time-series models, text generation and scoring, protocol evaluation, bootstrap summaries and figures. Clinical prompts, vocabularies and output contracts live alongside these implementations.
-
-The manuscript describes the complete clinical agent system. This code release covers its model training and evaluation components. The shared-task LoRA recipes implement structured generation with Qwen3.5-9B; the CTG, pH and Moirai modules provide specialized development models and numerical analyses.
+The code covers the model training and evaluation components of ClinMAIA. Shared-task LoRA recipes use Qwen3.5-9B for structured generation; CTG, pH and Moirai modules contain separate development models and numerical analyses. Clinical prompts, vocabularies and output formats are included under `clinical/`.
 
 ```text
 src/clinmaia/
@@ -82,7 +80,7 @@ If `UV_DEFAULT_INDEX` overrides the project's HTTPS index, use `env -u UV_DEFAUL
 
 ## Getting started
 
-Inspect the available interfaces before supplying local models and reviewed datasets:
+View available commands and options:
 
 ```bash
 uv run --no-sync clinmaia --help
@@ -92,7 +90,7 @@ uv run --no-sync clinmaia text --help
 uv run --no-sync clinmaia eval.general-obstetrics --help
 ```
 
-For an example of metric calculation using only synthetic scores and predictions:
+Calculate metrics from the synthetic examples:
 
 ```bash
 uv run --no-sync clinmaia text demo --out outputs/examples/demo_metrics.json
@@ -113,7 +111,7 @@ The [training recipes](cfg/training/README.md) document the launchers and requir
 
 Replace model, dataset, manifest, sampling-plan and cache placeholders before launching a run. The adaptive recipes use `CLINMAIA_MODEL_PATH` and `CLINMAIA_STAGE_DATA_ROOT` or `CLINMAIA_M503_DATA_ROOT`. Configure visible GPUs and process counts explicitly in the launchers. Supplementary Table S36 records the manuscript's agent-specific training settings; repository templates and alternative model commands require their own configuration and provenance.
 
-For external reviewed training authorities, set `CLINMAIA_TRAINING_ROOT` to the existing storage root; Agent SFT also accepts `CLINMAIA_READONLY_TRAINING_ROOT` for a read-only mount. `train.check-data --training-root` can supply the root explicitly. Repository-local authorities retain their documented dataset locations.
+For reviewed training datasets stored outside the repository, set `CLINMAIA_TRAINING_ROOT` to the data directory. Agent SFT also accepts `CLINMAIA_READONLY_TRAINING_ROOT` for a read-only mount. `train.check-data --training-root` sets the path for that command. For repository-local datasets, use the paths documented by their loaders.
 
 ### Inference and evaluation
 
@@ -144,6 +142,6 @@ The default general-obstetrics protocol, `s3_general_obstetrics_protocol_en_v3`,
 
 Metric denominators and parsing policies are task-specific. Text Task-8 generation metrics use valid parses and report failures separately; three-task scoring includes failures in the full-cohort denominator. Candidate-label scores are not calibrated probabilities. The manuscript reports 1,000 nonparametric bootstrap resamples for model-evaluation confidence intervals, with resampling at the appropriate independent evaluation unit.
 
-For a manuscript-result reproduction, use the corresponding approved datasets, selected checkpoints, recorded prompts, decoding settings and frozen evaluation configurations. Supplementary Table S37 lists the run-provenance fields.
+To reproduce the manuscript results, use the approved datasets, selected checkpoints, prompts, decoding settings and evaluation configurations recorded for those runs. Supplementary Table S37 lists the required run records.
 
-New prompt, catalog and output identifiers use the `clinmaia` namespace. Twelve-task readers preserve declared schema identifiers and recognize the supported `v1` and `en-v2` layouts by revision. Existing dataset manifests and checkpoints retain their recorded provenance.
+Twelve-task readers support the `v1` and `en-v2` schemas and preserve the identifiers recorded in input manifests.

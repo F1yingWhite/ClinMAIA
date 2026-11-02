@@ -59,7 +59,7 @@ def bootstrap(truth, prediction, scores, inverse, counts, *, include_ba: bool = 
     for start in range(0, len(counts), 32):
         weights = counts[start : start + 32, inverse].astype(float)
         output[start : start + len(weights)] = weighted_metrics(y, p, score, weights, include_ba=include_ba)
-    # These are actual frozen patient draws, not synthetic code-test inputs.
+    # Cross-check selected replicates by expanding their patient counts into cases.
     for repeat in sorted({0, len(counts) // 2 - 1, len(counts) - 1}):
         indices = np.repeat(np.arange(len(y)), counts[repeat, inverse])
         expected = verified_point(y[indices], p[indices], score[indices], include_ba=include_ba)

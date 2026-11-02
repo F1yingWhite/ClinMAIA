@@ -79,8 +79,7 @@ def export_results(config: ExportConfig, output_name: str | None = None) -> dict
             "sources": bundle.source_manifests,
         },
     )
-    # Keep source CSVs as explicit read-only references. Never hardlink, rewrite
-    # or alter the four immutable CSVs from a prior delivered workbook.
+    # Record source CSV locations and file states without copying or modifying them.
     manifest = {
         "status": "PASS_READONLY_THREE_TASK_RESULT_SOURCE_BINDINGS",
         "sources": bundle.source_manifests,
