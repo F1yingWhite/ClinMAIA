@@ -8,7 +8,6 @@ Replace model, dataset, protected-reference and output paths with local paths. R
 | [training/](training/README.md) | General-obstetrics, shared-task and specialty LoRA recipes |
 | [serving/general_obstetrics.env.example](serving/general_obstetrics.env.example) | Environment for `scripts/serving/serve_general_obstetrics.sh` |
 | [examples/model_selection.example.json](examples/model_selection.example.json) | Base model, adapter, checkpoint, decision policy and target fields; paths are placeholders |
-| [release/paper_code_bundle.json](release/paper_code_bundle.json) | Delivery file allowlist |
 
 The general-obstetrics configuration and model-selection example use the manuscript `en_v3` protocol: major intraoperative haemorrhage in placenta praevia, `>=1000 mL`, predicted from preoperative evidence. The historical `en_v2` protocol retains `>1000 mL` when explicitly selected. See the data contract for protected reference and input-review fields.
 

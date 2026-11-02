@@ -46,8 +46,8 @@ src/clinmaia/
   text/              文本训练、生成、评分与纵向评估
   evaluation/        推理、指标、bootstrap 与结果导出
   analysis/          结果读取与绘图
-scripts/             评估、训练、服务和发布入口
-cfg/                 数据、训练、服务和发布配置模板
+scripts/             评估、训练和服务入口
+cfg/                 数据、训练、服务和示例配置模板
 examples/            合成输入、预测与评分样例
 third_party/         精简 uni2ts 核心及第三方来源说明
 ```
@@ -147,13 +147,3 @@ uv run --no-sync clinmaia eval.general-obstetrics \
 复现论文结果时，使用对应的获批数据、已选 checkpoint、记录的提示词、解码设置和冻结评估配置。补充表 S37 列出了运行来源记录字段。
 
 新生成的提示词、词表和输出标识统一使用 `clinmaia` 命名空间。十二任务读取器保留输入声明的 schema 标识，并按版本识别支持的 `v1` 与 `en-v2` 格式。已有数据清单和 checkpoint 保留原有来源记录。
-
-## 代码交付
-
-使用维护中的发布入口创建新的交付包：
-
-```bash
-uv run --no-sync python -m scripts.release.package_paper_code --output outputs/release/new_bundle
-```
-
-[发布白名单](cfg/release/paper_code_bundle.json)决定交付内容，包含代码、配置和合成样例。第三方来源与许可见 [third_party/](third_party/README.md)。

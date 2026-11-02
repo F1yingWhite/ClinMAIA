@@ -46,8 +46,8 @@ src/clinmaia/
   text/              Text training, generation, scoring and longitudinal evaluation
   evaluation/        Inference, metrics, bootstrap and result export
   analysis/          Result readers and figures
-scripts/             Evaluation, training, serving and release entrypoints
-cfg/                 Data, training, serving and release configuration templates
+scripts/             Evaluation, training and serving entrypoints
+cfg/                 Data, training, serving and example configuration templates
 examples/            Synthetic inputs, predictions and scores
 third_party/         Trimmed uni2ts core and attribution
 ```
@@ -147,13 +147,3 @@ Metric denominators and parsing policies are task-specific. Text Task-8 generati
 For a manuscript-result reproduction, use the corresponding approved datasets, selected checkpoints, recorded prompts, decoding settings and frozen evaluation configurations. Supplementary Table S37 lists the run-provenance fields.
 
 New prompt, catalog and output identifiers use the `clinmaia` namespace. Twelve-task readers preserve declared schema identifiers and recognize the supported `v1` and `en-v2` layouts by revision. Existing dataset manifests and checkpoints retain their recorded provenance.
-
-## Code delivery
-
-Create a new delivery bundle with the maintained release entrypoint:
-
-```bash
-uv run --no-sync python -m scripts.release.package_paper_code --output outputs/release/new_bundle
-```
-
-The [release allowlist](cfg/release/paper_code_bundle.json) controls bundle contents. It includes code, configuration and synthetic examples. Third-party attribution and license information are in [third_party/](third_party/README.md).
