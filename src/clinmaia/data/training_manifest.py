@@ -17,7 +17,7 @@ from clinmaia.constants import validate_task_id
 SCHEMA_VERSION = 1
 BUILDER_NAME = "all_training_sft"
 BUILDER_VERSION = "all_training_sft_v2_multi_image"
-PUBLICATION_MANIFEST_NAME = "SEAWEEDFS_PUBLICATION.json"
+PUBLICATION_MANIFEST_NAME = "PUBLICATION_MANIFEST.json"
 READY_NAME = "READY"
 
 
@@ -116,6 +116,7 @@ def verify_training_manifest(
     root: Path,
     *,
     require_ready: bool = False,
+    publication_manifest_name: str = PUBLICATION_MANIFEST_NAME,
 ) -> VerifiedTrainingManifest:
     root = root.resolve(strict=True)
     manifest_path = root / "MANIFEST.json"
@@ -241,8 +242,8 @@ def verify_training_manifest(
     if require_ready:
         if root != runtime_root:
             raise TrainingManifestError("READY runtime path disagrees with manifest runtime_root")
-        publication_path = root / PUBLICATION_MANIFEST_NAME
-        publication = load_json_object(publication_path, label="SeaweedFS publication manifest")
+        publication_path = root / publication_manifest_name
+        publication = load_json_object(publication_path, label="publication manifest")
         publication_sha = require_sha256(publication.get("manifest_sha256"), label="publication manifest SHA-256")
         if manifest_payload_sha256(publication) != publication_sha:
             raise TrainingManifestError("Publication manifest payload SHA-256 mismatch")

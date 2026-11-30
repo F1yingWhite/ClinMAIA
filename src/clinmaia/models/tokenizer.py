@@ -38,10 +38,12 @@ def apply_chat_template(
     add_generation_prompt: bool = False,
 ) -> str:
     """Render the model's declared template, preserving invalid-template errors."""
-    return tokenizer.apply_chat_template(
-        messages,
-        tokenize=False,
-        add_generation_prompt=add_generation_prompt,
+    return str(
+        tokenizer.apply_chat_template(
+            messages,
+            tokenize=False,
+            add_generation_prompt=add_generation_prompt,
+        )
     )
 
 
@@ -111,11 +113,10 @@ def load_processor(model_cfg: dict[str, Any]) -> Any:
 
     original_get_args = processor_cls._get_arguments_from_pretrained
 
-    @classmethod
-    def compat_get_args(cls, pretrained_model_name_or_path, processor_dict=None, **kwargs):
+    def compat_get_args(cls: Any, pretrained_model_name_or_path: Any, processor_dict: Any = None, **kwargs: Any) -> Any:
         return original_get_args(pretrained_model_name_or_path, **kwargs)
 
-    processor_cls._get_arguments_from_pretrained = compat_get_args
+    processor_cls._get_arguments_from_pretrained = classmethod(compat_get_args)
     return processor_cls.from_pretrained(
         model_path,
         trust_remote_code=trust_remote_code,

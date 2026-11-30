@@ -34,7 +34,7 @@ MODEL_UNITS = {
 
 
 def patient_key(row: dict) -> str:
-    return row["center"] + "/" + row["patient_id"]
+    return f"{row['center']}/{row['patient_id']}"
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -143,7 +143,7 @@ def read_development_rows(directory: Path, name: str, task: str) -> list[dict]:
 
 
 def require_disjoint_patients(*partitions: list[dict]) -> None:
-    seen = set()
+    seen: set[str] = set()
     for rows in partitions:
         patients = {patient_key(row) for row in rows}
         if seen & patients:

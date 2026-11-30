@@ -11,10 +11,14 @@ import torch
 from . import io
 from .assets import MODEL_DIRECTORY, SOURCE_DATA
 
-EXPECTED_FEATURE_ROWS = 470
+EXPECTED_FEATURE_ROWS: int | None = None
 
 
-def feature_rows(feature_directory: str | Path) -> list[dict]:
+def feature_rows(
+    feature_directory: str | Path,
+    *,
+    expected_feature_rows: int | None = EXPECTED_FEATURE_ROWS,
+) -> list[dict]:
     directory = Path(feature_directory)
     shards = sorted(directory.glob("all.shard*.pt"))
     if not shards:
@@ -34,10 +38,13 @@ def feature_rows(feature_directory: str | Path) -> list[dict]:
                 raise ValueError(f"Non-finite CTG feature values: {shard}, row {source_row}")
         records.extend(shard_rows)
     identities = [row["sample_id"] for row in records]
-    if len(records) != EXPECTED_FEATURE_ROWS or len(set(identities)) != EXPECTED_FEATURE_ROWS:
+    if not records or len(set(identities)) != len(records):
         raise ValueError(
-            f"Frozen CTG feature contract requires {EXPECTED_FEATURE_ROWS} unique rows; found {len(records)}"
+            f"CTG feature shards must contain non-empty unique sample_id rows; found {len(records)} rows "
+            f"({len(set(identities))} unique)"
         )
+    if expected_feature_rows is not None and len(records) != expected_feature_rows:
+        raise ValueError(f"CTG feature contract requires {expected_feature_rows} unique rows; found {len(records)}")
     return sorted(records, key=lambda row: row["sample_id"])
 
 

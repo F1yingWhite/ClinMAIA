@@ -198,7 +198,7 @@ def empty_pair(task, name, subset, track):
     }
 
 
-def export(results, summaries, coverage, report):
+def export(results, summaries, coverage, report, *, model_label: str = "ClinMAIA"):
     path = report / "examination_ablation.xlsx"
     book = xlsxwriter.Workbook(path)
     header = book.add_format({"bold": True, "bg_color": "#18344B", "font_color": "white"})
@@ -208,16 +208,18 @@ def export(results, summaries, coverage, report):
     checks = []
     home = book.add_worksheet("Notes")
     home.set_column("A:J", 14)
+    full_counts = {r["task"]: r["n"] for r in summaries if r["track"] == "strict"}
+    total_scored = sum(full_counts.values())
+    counts_summary = ", ".join(f"{task}: {count}" for task, count in full_counts.items())
     notes = [
-        "v3 step500; fixed internal test; Full minus one examination category. No training, prompt tuning or case selection.",
+        f"{model_label}; fixed internal test; Full minus one examination category. No training, prompt tuning or case selection.",
         "Tables are grouped by task. Full uses complete inputs; other rows remove an examination category from the same cases. Red marks table maxima, not state of the art.",
         "Paired effects: delta = Full minus ablated. Positive values indicate worse performance after removal; negative values indicate improvement. Patient-paired bootstrap uses 2,000 replicates for 95% confidence intervals.",
         "Primary analyses use cases with the examination present. The full cohort retains natural absence. Joint and independent removals are separate; small samples and single-class subsets yield unstable intervals.",
         "Classification failures remain in denominators; an em dash denotes undefined values. pre = precision. AUC/AP use continuous label-conditioned likelihoods and describe only scored subsets when coverage is incomplete; scores are not calibrated risks.",
-        "The original primary statistic is balanced accuracy, with Holm correction across 30 task-by-examination comparisons. Tables also report accuracy, F1, recall and other requested metrics.",
-        "One case includes 42 mixed ultrasound images. Haemorrhage routine-ultrasound/Doppler ablation removes joint reports. CTG includes one explicit abnormal-monitoring diagnosis without waveforms. Four tests with unspecified specimens remain; urinalysis cannot be independently classified.",
+        "The original primary statistic is balanced accuracy, with Holm correction across task-by-examination comparisons. Tables also report accuracy, F1, recall and other requested metrics.",
         "Historical and nonspecific diagnoses of uncertain provenance remain. The experiment measures dependence on examination information in the given context, not the causal effect of withholding a clinical examination.",
-        "Ten cases lacked references before scoring (three preterm-birth and seven haemorrhage cases) and were excluded consistently across conditions. Scoring includes 2,538 cases (2,350 preterm-birth, 122 VBAC and 66 haemorrhage cases). Earlier extra inference is retained as an eligibility-omission record. Six examination conditions therefore lack labelled coverage and have no estimated effects.",
+        f"Unlabelled reference cases are excluded consistently across conditions. Scoring includes {total_scored} full-condition cases ({counts_summary}). Examination conditions without labelled coverage have no estimated effects.",
     ]
     for i, t in enumerate(notes):
         home.merge_range(i * 3, 0, i * 3 + 1, 9, t, note)
@@ -331,7 +333,7 @@ def export(results, summaries, coverage, report):
             )
             line = 1
             for r in data:
-                for j, m in enumerate(METRICS):
+                for j, metric_name in enumerate(METRICS):
                     sh.write_row(
                         line,
                         0,
@@ -342,7 +344,7 @@ def export(results, summaries, coverage, report):
                             r["track"],
                             r["n"],
                             r["positive"],
-                            m,
+                            metric_name,
                         ],
                     )
                     vals = [
@@ -380,6 +382,9 @@ def main():
     parser.add_argument("--report", required=True, type=Path, help="New report directory")
     parser.add_argument(
         "--protocol", required=True, type=Path, help="Protocol snapshot used for these frozen requests and references"
+    )
+    parser.add_argument(
+        "--model-label", default="ClinMAIA", help="Display label recorded for the evaluated model in reports"
     )
     args = parser.parse_args()
     out, report = args.private, args.report
@@ -566,7 +571,7 @@ def main():
                         r["p_holm"],
                     ]
                 )
-    workbook = export(results, summaries, coverage, report)
+    workbook = export(results, summaries, coverage, report, model_label=args.model_label)
     fig, ax = plt.subplots(figsize=(10, 12))
     for i, r in enumerate(primary):
         d = r["delta"][9]
@@ -613,12 +618,13 @@ def main():
     fig.tight_layout()
     fig.savefig(report / "roc_pr_curves.png", dpi=180)
     plt.close(fig)
+    excluded_unlabelled = sum(r["answer"] is None for r in refs.values())
     final = {
         "status": "EVALUATION_COMPLETE",
-        "model": "v3 step500",
+        "model": args.model_label,
         "raw_outputs": len(raw),
         "logical_predictions": len(cases),
-        "excluded_unlabelled_cases": sum(r["answer"] is None for r in refs.values()),
+        "excluded_unlabelled_cases": excluded_unlabelled,
         "scored_full_cases": sum(r["condition"] == "Full" for r in cases),
         "scorable_primary_contrasts": sum(r["n"] > 0 for r in primary),
         "primary_contrasts": len(primary),
@@ -631,7 +637,7 @@ def main():
         "independent_actual_metric_checks": "Confusion formulas and sklearn accuracy/F1/AUC/AP agree",
         "training": False,
         "source_test_member_or_label_changes": False,
-        "scoring_membership_exclusions": 10,
+        "scoring_membership_exclusions": excluded_unlabelled,
         "digests_computed": False,
         "code_tests_run": False,
     }

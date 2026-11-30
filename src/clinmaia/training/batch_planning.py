@@ -588,7 +588,7 @@ class StaticBucketBatchSampler:
         return self.boundaries[-1]
 
     def _bucket_indices(self) -> dict[int, list[int]]:
-        buckets = {boundary: [] for boundary in self.boundaries}
+        buckets: dict[int, list[int]] = {boundary: [] for boundary in self.boundaries}
         for index, length in enumerate(self.sequence_lengths):
             boundary = self.bucket_boundary(int(length))
             has_vision = self.vision_tokens is not None and int(self.vision_tokens[index]) > 0

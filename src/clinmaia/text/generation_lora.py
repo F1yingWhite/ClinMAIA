@@ -5,7 +5,7 @@ import gc
 import os
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import torch
 from peft import PeftModel
@@ -97,7 +97,7 @@ def load_model(
 
 
 def get_input_device(model) -> torch.device:
-    return model.get_input_embeddings().weight.device
+    return cast(torch.device, model.get_input_embeddings().weight.device)
 
 
 def generate_batch(model, tokenizer, prompt_texts: Sequence[str], args, max_new_tokens: int) -> list[str]:

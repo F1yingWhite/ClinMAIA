@@ -536,7 +536,7 @@ class MacroBatchCollator:
             key=lambda index: (sequence_lengths[index], vision_tokens[index]),
         )
         ordered_examples = [examples[index] for index in order]
-        result = {
+        result: dict[str, Any] = {
             "examples": ordered_examples,
             "sequence_lengths": [sequence_lengths[index] for index in order],
             "vision_tokens": [vision_tokens[index] for index in order],
@@ -566,6 +566,8 @@ def create_adaptive_trainer_class(base_trainer: Any, torch_module: Any) -> Any:
     torch = torch_module
 
     class AdaptiveMicroBatchTrainer(base_trainer):
+        data_collator: Any
+
         def __init__(
             self,
             *args: Any,
@@ -673,7 +675,7 @@ def create_adaptive_trainer_class(base_trainer: Any, torch_module: Any) -> Any:
                 return list(values)
             tensor = torch.tensor(list(values), dtype=torch.float64, device="cpu")
             torch.distributed.all_reduce(tensor, op=torch.distributed.ReduceOp.SUM, group=group)
-            return tensor.tolist()
+            return [float(x) for x in tensor.tolist()]
 
         def _refresh_vision_weight(self) -> None:
             local = self.adaptive_controller.vision_estimator_moments()
@@ -683,7 +685,7 @@ def create_adaptive_trainer_class(base_trainer: Any, torch_module: Any) -> Any:
             new_weight = self.adaptive_controller.update_vision_weight(reduced)
             if new_weight is None:
                 return
-            if self._adaptive_sampler is not None:
+            if isinstance(self._adaptive_sampler, CostBalancedBatchSampler):
                 self._adaptive_sampler.set_vision_token_weight(new_weight)
             print(
                 f"[adaptive][rank={os.environ.get('RANK', '0')}] "
@@ -1674,7 +1676,7 @@ def create_adaptive_trainer_class(base_trainer: Any, torch_module: Any) -> Any:
                     new_token_budget = self.adaptive_controller.update_token_budget_oom(
                         failed_compute=float(global_planned_compute)
                     )
-                    if new_token_budget is not None and self._adaptive_sampler is not None:
+                    if new_token_budget is not None and isinstance(self._adaptive_sampler, CostBalancedBatchSampler):
                         self._adaptive_sampler.set_token_budget(new_token_budget)
                     print(
                         f"[adaptive][rank={os.environ.get('RANK', '0')}] global_oom step={self.state.global_step} "
@@ -1716,7 +1718,7 @@ def create_adaptive_trainer_class(base_trainer: Any, torch_module: Any) -> Any:
                     planned_compute=float(global_planned_compute),
                     utilization=global_peak_allocated / max(total_bytes, 1),
                 )
-                if new_token_budget is not None and self._adaptive_sampler is not None:
+                if new_token_budget is not None and isinstance(self._adaptive_sampler, CostBalancedBatchSampler):
                     self._adaptive_sampler.set_token_budget(new_token_budget)
                 if calibrate and compute_ms is not None:
                     self.adaptive_controller.record_compute_time(

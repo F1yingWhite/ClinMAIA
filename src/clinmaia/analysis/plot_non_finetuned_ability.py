@@ -100,7 +100,11 @@ def read_metric_table(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
                     "task": task_key,
                     "label": TASK_LABELS[task_key],
                     "metric": row["metric"],
-                    "direction": "low" if "低" in row["direction"] else "high",
+                    "direction": (
+                        "low"
+                        if any(token in str(row["direction"]).lower() for token in ("low", "↓", "低"))
+                        else "high"
+                    ),
                     "values": {model: safe_float(row.get(model)) for model in model_names},
                 }
             )
@@ -124,7 +128,7 @@ def read_coverages(parse_csv: Path, model_names: list[str]) -> dict[str, dict[st
                 continue
             with path.open("r", encoding="utf-8") as jf:
                 data = json.load(jf)
-            model_result = next(iter(data.get("model_results", {}).values()), {})
+            model_result: dict[str, Any] = next(iter(data.get("model_results", {}).values()), {})
             for task_key, task_data in model_result.get("tasks", {}).items():
                 if task_key not in TASK_KEYS:
                     raise ValueError(f"Unknown task ID in {path}: {task_key!r}")

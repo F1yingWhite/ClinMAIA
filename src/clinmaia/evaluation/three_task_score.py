@@ -74,7 +74,7 @@ class Sources:
 
     def __init__(self, root: Path):
         self.root = root
-        self.states = {}
+        self.states: dict[str, dict[str, int]] = {}
 
     def capture(self, value: str | Path) -> Path:
         path = Path(value)
@@ -143,12 +143,12 @@ def score_value(value, kind: str) -> float | None:
         return None
     if isinstance(value, bool):
         raise ValueError("A hard Boolean label is not a continuous score")
-    value = float(value)
-    if not math.isfinite(value):
+    numeric = float(value)
+    if not math.isfinite(numeric):
         raise ValueError("Missing scores must be explicit null/empty; nonfinite scores are rejected")
-    if kind == "verified_probability" and not 0 <= value <= 1:
+    if kind == "verified_probability" and not 0 <= numeric <= 1:
         raise ValueError("Admitted probability is outside [0,1]")
-    return value
+    return numeric
 
 
 def identity(row: dict, fields: Sequence[str]) -> tuple:
@@ -184,9 +184,10 @@ def admitted_input_states(source: dict, sources: Sources) -> int:
     for value in inputs:
         path = sources.capture(value)
         old = states.get(str(path))
-        current = sources.states[str(path)]
+        raw_state = sources.states[str(path)]
+        current: dict[str, int] | list[int] = raw_state
         if descriptor["state_format"] == "tuple_size_mtime_inode_device":
-            current = [current[field] for field in ("bytes", "mtime_ns", "inode", "device")]
+            current = [raw_state[field] for field in ("bytes", "mtime_ns", "inode", "device")]
         elif descriptor["state_format"] != "named_bytes_mtime_inode_device":
             raise ValueError("Unknown input-state ledger metadata format")
         if old != current:
@@ -237,7 +238,7 @@ def collect_source(source: dict, contracts: dict, sources: Sources) -> tuple[dic
             or not patient[1]
         ):
             raise ValueError("Patient key differs from its declared source-center namespace")
-    tables = {model: {} for model in models}
+    tables: dict[str, dict[tuple, dict]] = {model: {} for model in models}
     total = 0
     for row in read_records(sources, source["cases"]):
         if any(field not in row for field in CASE_FIELDS):

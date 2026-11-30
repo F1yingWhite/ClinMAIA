@@ -47,7 +47,7 @@ def resolve_resume_checkpoint(output_dir: Path, train_cfg: dict[str, Any], no_au
             latest = get_last_checkpoint(str(output_dir))
             if latest is None:
                 raise FileNotFoundError(f"resume_from_checkpoint=auto but no checkpoint exists in {output_dir}")
-            return latest
+            return cast(str | None, latest)
         return str(configured)
 
     auto_resume = bool(train_cfg.get("auto_resume_from_checkpoint", True))
@@ -55,7 +55,7 @@ def resolve_resume_checkpoint(output_dir: Path, train_cfg: dict[str, Any], no_au
         return None
 
     latest = get_last_checkpoint(str(output_dir))
-    return latest
+    return cast(str | None, latest)
 
 
 def main(argv: list[str] | None = None) -> None:

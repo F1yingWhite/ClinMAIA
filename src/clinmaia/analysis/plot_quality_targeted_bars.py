@@ -6,7 +6,7 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from clinmaia.config import find_repository_root as find_repo_root
 from clinmaia.constants import TASK_KEYS
@@ -214,7 +214,31 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Plot quality-targeted task bar charts from eval JSON files.")
     parser.add_argument("--eval-dir", type=Path, default=DEFAULT_EVAL_DIR)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument(
+        "--models-config",
+        type=Path,
+        default=None,
+        help="Optional JSON file listing [{key, label, file_name, color?}] entries to plot.",
+    )
     return parser.parse_args(argv)
+
+
+def load_model_specs(config_path: Path | None) -> tuple[list[ModelSpec], dict[str, str]]:
+    if config_path is None:
+        return list(MODEL_SPECS), dict(MODEL_COLORS)
+    entries = json.loads(config_path.read_text(encoding="utf-8"))
+    if not isinstance(entries, list) or not entries:
+        raise ValueError(f"Model config must be a non-empty JSON list: {config_path}")
+    specs: list[ModelSpec] = []
+    colors = dict(MODEL_COLORS)
+    for item in entries:
+        if not isinstance(item, dict) or not {"key", "label", "file_name"} <= set(item):
+            raise ValueError(f"Each model spec requires key, label and file_name: {config_path}")
+        spec = ModelSpec(str(item["key"]), str(item["label"]), str(item["file_name"]))
+        specs.append(spec)
+        if isinstance(item.get("color"), str) and item["color"]:
+            colors[spec.key] = item["color"]
+    return specs, colors
 
 
 def load_model_result(eval_dir: Path, spec: ModelSpec) -> dict[str, Any] | None:
@@ -222,15 +246,16 @@ def load_model_result(eval_dir: Path, spec: ModelSpec) -> dict[str, Any] | None:
     if not path.exists():
         return None
     data = json.loads(path.read_text(encoding="utf-8"))
-    return data.get("model_results", {}).get(spec.key)
+    return cast(dict[str, Any] | None, data.get("model_results", {}).get(spec.key))
 
 
 def collect_scores(
     eval_dir: Path,
+    model_specs: list[ModelSpec] | None = None,
 ) -> tuple[list[ModelSpec], dict[str, dict[str, float | None]]]:
     models: list[ModelSpec] = []
     scores: dict[str, dict[str, float | None]] = {}
-    for spec in MODEL_SPECS:
+    for spec in model_specs or MODEL_SPECS:
         result = load_model_result(eval_dir, spec)
         if result is None:
             continue
@@ -305,13 +330,15 @@ def plot_task_panel(
     output_dir: Path,
     models: list[ModelSpec],
     scores: dict[str, dict[str, float | None]],
+    model_colors: dict[str, str] | None = None,
 ) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     fig, axes = plt.subplots(3, 4, figsize=(23, 14), constrained_layout=False)
     axes_flat = axes.flatten()
     x = np.arange(len(models))
     labels = [model.label for model in models]
-    colors = [MODEL_COLORS.get(model.key, "#999999") for model in models]
+    palette = model_colors or MODEL_COLORS
+    colors = [palette.get(model.key, "#999999") for model in models]
 
     for ax, task in zip(axes_flat, TASKS, strict=False):
         values = [scores[model.key].get(task.key) for model in models]
@@ -371,6 +398,7 @@ def plot_win_count(
     output_dir: Path,
     models: list[ModelSpec],
     scores: dict[str, dict[str, float | None]],
+    model_colors: dict[str, str] | None = None,
 ) -> Path:
     wins = {model.key: 0.0 for model in models}
     for task in TASKS:
@@ -394,7 +422,8 @@ def plot_win_count(
 
     labels = [model.label for model in models]
     values = [wins[model.key] for model in models]
-    colors = [MODEL_COLORS.get(model.key, "#999999") for model in models]
+    palette = model_colors or MODEL_COLORS
+    colors = [palette.get(model.key, "#999999") for model in models]
     fig, ax = plt.subplots(figsize=(13, 5.6))
     bars = ax.bar(np.arange(len(models)), values, color=colors, alpha=0.88, width=0.72)
     ax.set_ylim(0, max(values + [1]) + 1)
@@ -431,11 +460,12 @@ def plot_win_count(
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     load_plot_dependencies()
-    models, scores = collect_scores(args.eval_dir)
+    specs, colors = load_model_specs(args.models_config)
+    models, scores = collect_scores(args.eval_dir, specs)
     if not models:
         raise SystemExit(f"No quality-targeted eval JSON files found under {args.eval_dir}")
-    task_panel = plot_task_panel(args.output_dir, models, scores)
-    win_count = plot_win_count(args.output_dir, models, scores)
+    task_panel = plot_task_panel(args.output_dir, models, scores, colors)
+    win_count = plot_win_count(args.output_dir, models, scores, colors)
     print(task_panel)
     print(win_count)
     print("models:", ", ".join(model.label for model in models))

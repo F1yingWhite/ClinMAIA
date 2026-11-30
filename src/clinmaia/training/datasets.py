@@ -52,7 +52,7 @@ def validate_sft_row_contract(row: dict[str, Any], *, source: str) -> str:
             row_output_schema_version(row)
         elif task in TASK_INSTRUCTIONS and prompt_versions:
             raise ValueError(f"Unsupported text prompt version: {prompt_versions!r}")
-        return task
+        return str(task)
     except ValueError as exc:
         raise ValueError(f"{source}: {exc}") from exc
 
@@ -359,12 +359,12 @@ def load_sft_datasets(
         from clinmaia.data.pretokenized import load_numeric_training_dataset
 
         numeric_cfg = dict(data_cfg, numeric_root=str(resolve_project_path(data_cfg["numeric_root"])))
-        return cast(Any, load_numeric_training_dataset(numeric_cfg, do_eval=do_eval))
+        return cast(tuple[SFTDataset, SFTDataset | None], load_numeric_training_dataset(numeric_cfg, do_eval=do_eval))
     dataset_profile = data_cfg.get("dataset_profile")
     if dataset_profile == PROFILE:
         from clinmaia.data.general_obstetrics import load_s3_protocol_datasets
 
-        return cast(Any, load_s3_protocol_datasets(data_cfg, do_eval=do_eval))
+        return cast(tuple[SFTDataset, SFTDataset | None], load_s3_protocol_datasets(data_cfg, do_eval=do_eval))
     if dataset_profile is not None:
         raise ValueError(f"Unsupported data.dataset_profile: {dataset_profile!r}")
     max_train = int(data_cfg.get("max_train_samples") or 0)
@@ -375,6 +375,7 @@ def load_sft_datasets(
         raise ValueError(
             f"data.eval_sample_strategy must be 'head' or 'task_stratified', got {eval_sample_strategy!r}."
         )
+    train_dataset: SFTDataset
     if data_cfg.get("train_shards") or data_cfg.get("eval_shards"):
         if not data_cfg.get("train_shards"):
             raise ValueError("data.train_shards is required when shard input is configured.")

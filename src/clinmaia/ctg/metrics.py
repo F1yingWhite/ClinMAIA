@@ -1,4 +1,4 @@
-"Full-page signal/image models, Zhejiang validation-only selection."
+"""Validation metrics for full-page CTG signal and image models."""
 
 import numpy as np
 from sklearn.metrics import (

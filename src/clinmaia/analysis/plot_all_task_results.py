@@ -13,7 +13,7 @@ from clinmaia.analysis.plot_echarts_radar import (
     CATEGORY_LABELS,
     CATEGORY_ORDER,
     academic_normalize,
-    category_from_owner,
+    category_from_modality,
     compact_text,
     lower_is_better,
     safe_float,
@@ -49,14 +49,10 @@ ROOT = find_repo_root(Path(__file__))
 # constants
 # ---------------------------------------------------------------------------
 
-DEFAULT_EXCEL = ROOT / "outputs/reports/workbooks/实验结果整理.xlsx"
+DEFAULT_EXCEL = ROOT / "outputs/reports/workbooks/benchmark_results.xlsx"
 DEFAULT_OUT_DIR = ROOT / "outputs" / "figures"
 DEFAULT_MODELS = 4
-DEFAULT_EXCLUDED_MODELS = (
-    "ours Qwen3.5-4b lora",
-    "Qwen3.5-9b lora",
-    "ours Qwen3.5-9b lora",
-)
+DEFAULT_EXCLUDED_MODELS: tuple[str, ...] = ()
 RADAR_FLOOR = 0.5
 
 MODEL_COLORS: dict[str, str] = {
@@ -137,7 +133,7 @@ def category_colors(category: str, n: int) -> list[str]:
 
 
 def get_task_category(axis: dict[str, Any]) -> str:
-    return category_from_owner(axis.get("owner", ""))
+    return category_from_modality(axis.get("modality", ""), axis.get("task_id"))
 
 
 # ---------------------------------------------------------------------------
@@ -148,7 +144,7 @@ def get_task_category(axis: dict[str, Any]) -> str:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Plot all-task result radar and per-metric bars.")
     parser.add_argument("--excel", type=Path, default=DEFAULT_EXCEL)
-    parser.add_argument("--sheet", default="实验结果汇总")
+    parser.add_argument("--sheet", default="Summary")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUT_DIR)
     parser.add_argument("--top-k", type=int, default=DEFAULT_MODELS)
     parser.add_argument(
@@ -191,19 +187,19 @@ def read_workbook_axes(path: Path, sheet: str) -> tuple[list[dict[str, Any]], li
         model_rows.append((row_idx, model))
 
     axes: list[dict[str, Any]] = []
-    current_owner = ""
+    current_modality = ""
     current_task_id: str | None = None
     current_task_name = ""
     for col_idx in range(2, ws.max_column + 1):
-        owner = compact_text(ws.cell(1, col_idx).value)
+        modality = compact_text(ws.cell(1, col_idx).value)
         task_name = compact_text(ws.cell(3, col_idx).value)
         metric_name = compact_text(ws.cell(4, col_idx).value)
         task_id = ws.cell(2, col_idx).value
 
         if task_name in {"Obs-Score", "Scored samples"}:
             break
-        if owner:
-            current_owner = owner
+        if modality:
+            current_modality = modality
         if task_name:
             current_task_name = task_name
         if task_id not in (None, ""):
@@ -219,7 +215,7 @@ def read_workbook_axes(path: Path, sheet: str) -> tuple[list[dict[str, Any]], li
             {
                 "label": clean_axis_label(current_task_id, current_task_name, metric_name),
                 "task_id": current_task_id,
-                "owner": current_owner,
+                "modality": current_modality,
                 "task_name": current_task_name,
                 "metric_name": metric_name,
                 "direction": "low" if lower_is_better(current_task_name, metric_name) else "high",
@@ -282,17 +278,17 @@ def select_models(
         return selected
 
     ranked = sorted(models, key=lambda model: model_coverage(axes, model), reverse=True)
-    selected: list[str] = []
+    chosen: list[str] = []
     ours_count, _, _ = model_coverage(axes, "ours") if "ours" in available else (0, 0.0, 0.0)
     if ours_count > 0:
-        selected.append("ours")
+        chosen.append("ours")
     for model in ranked:
         if model == "ours":
             continue
-        selected.append(model)
-        if len(selected) >= top_k:
+        chosen.append(model)
+        if len(chosen) >= top_k:
             break
-    return selected
+    return chosen
 
 
 def task_sort_key(axis: dict[str, Any]) -> tuple[str, int]:
@@ -342,10 +338,10 @@ def display_metric(axis: dict[str, Any]) -> str:
     metric = short_metric_name(str(axis.get("metric_name", "")))
     if metric:
         return metric
-    task_name = str(axis.get("task_name", ""))
-    if "营养" in task_name:
+    task_name = str(axis.get("task_name", "")).lower()
+    if "nutrition" in task_name:
         return "MAE"
-    if "胎盘" in task_name:
+    if "placenta" in task_name:
         return "Acc"
     return "Metric"
 
@@ -785,12 +781,12 @@ def write_results_csv(axes: list[dict[str, Any]], models: list[str], out_dir: Pa
     path = out_dir / filename
     with path.open("w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(["axis", "owner", "task_name", "metric_name", "direction", *models])
+        writer.writerow(["axis", "modality", "task_name", "metric_name", "direction", *models])
         for axis in axes:
             writer.writerow(
                 [
                     axis["label"].replace("\n", " "),
-                    axis.get("owner", ""),
+                    axis.get("modality", ""),
                     axis["task_name"],
                     axis["metric_name"],
                     axis["direction"],
@@ -842,7 +838,7 @@ def main(argv: list[str] | None = None) -> None:
         style=CATEGORY_STYLE,
     )
 
-    # per-modality radars by owner row in the workbook.
+    # per-modality radars grouped by workbook modality row or paper task ID.
     for cat_key in CATEGORY_ORDER:
         cat_axes = [a for a in axes_by_task if get_task_category(a) == cat_key]
         if not cat_axes:

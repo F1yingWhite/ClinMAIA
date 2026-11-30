@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
@@ -40,7 +40,9 @@ def find_repository_root(
 def _expand_match(match: re.Match[str]) -> str:
     key = match.group(1)
     default = match.group(2)
-    value = os.environ.get(key, default)
+    value = os.environ.get(key)
+    if value is None or (value == "" and default is not None):
+        value = default
     if value is None:
         raise ValueError(f"Environment variable {key!r} is not set and has no default")
     return value
@@ -73,7 +75,7 @@ def load_yaml(path: Path | str) -> dict[str, Any]:
 def load_config(path: Path | str, root: Path | None = None) -> dict[str, Any]:
     """Load a YAML config and expand ``${...}`` placeholders in string values recursively."""
     raw = load_yaml(path)
-    return _expand_values(raw, root or find_repository_root())
+    return cast(dict[str, Any], _expand_values(raw, root or find_repository_root()))
 
 
 def _expand_values(value: Any, root: Path) -> Any:

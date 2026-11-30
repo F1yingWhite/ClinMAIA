@@ -64,12 +64,12 @@ def resolve_initial_adapter(
 ) -> Path | None:
     """Validate an optional LoRA adapter used to initialize continuation training."""
     configured = peft_cfg.get("initial_adapter_path")
-    if configured in (None, ""):
+    if configured is None or configured == "":
         peft_cfg["resolved_initialization_mode"] = "base_model_new_adapter"
         peft_cfg["resolved_init_adapter_artifacts"] = {}
         return None
 
-    adapter_path = resolve_project_path(configured)
+    adapter_path = resolve_project_path(str(configured))
     if adapter_path == output_dir:
         raise ValueError("peft.initial_adapter_path must differ from training.output_dir")
     if not adapter_path.is_dir():
@@ -225,7 +225,7 @@ def unfuse_frozen_bfloat16_linear_bias(
             continue
         if any(parameter.requires_grad for parameter in module.parameters(recurse=False)):
             raise ValueError(f"refusing to alter a trainable linear module: {name}")
-        module.forward = types.MethodType(unfused_forward, module)
+        cast(Any, module).forward = types.MethodType(unfused_forward, module)
         patched.append(name)
     if not patched:
         raise ValueError("unfused frozen BF16 linear bias matched no modules")

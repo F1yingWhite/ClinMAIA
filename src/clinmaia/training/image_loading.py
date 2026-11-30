@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -34,13 +36,34 @@ def collect_image_paths(dataset: SFTDataset) -> list[str]:
     return sorted(paths)
 
 
-def seaweed_filer_url(path: str, base_url: str) -> str | None:
+def normalize_filer_mount_prefixes(mount_prefixes: Sequence[str] | str | None = None) -> tuple[str, ...]:
+    """Normalize configured mount prefixes or ``CLINMAIA_FILER_MOUNT_PREFIXES``."""
+    raw: Sequence[str] | str | None = mount_prefixes
+    if raw is None:
+        raw = os.environ.get("CLINMAIA_FILER_MOUNT_PREFIXES", "")
+    items = raw.split(os.pathsep) if isinstance(raw, str) else list(raw)
+    normalized: list[str] = []
+    for item in items:
+        prefix = str(item).strip()
+        if not prefix:
+            continue
+        if not prefix.endswith("/"):
+            prefix = f"{prefix}/"
+        normalized.append(prefix)
+    return tuple(normalized)
+
+
+def http_filer_url(
+    path: str,
+    base_url: str,
+    mount_prefixes: Sequence[str] | str | None = None,
+) -> str | None:
     if not base_url:
         return None
     parsed = urllib.parse.urlsplit(base_url)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        raise ValueError("data.seaweed_filer_base_url must be an HTTP(S) URL")
-    for prefix in ("/mnt/seaweedfs-ro/", "/mnt/seaweedfs/"):
+        raise ValueError("data.filer_base_url must be an HTTP(S) URL")
+    for prefix in normalize_filer_mount_prefixes(mount_prefixes):
         if path.startswith(prefix):
             relative = path[len(prefix) :]
             return f"{base_url.rstrip('/')}/{urllib.parse.quote(relative, safe='/')}"
@@ -52,6 +75,7 @@ def preload_image_bytes(
     *,
     workers: int,
     filer_base_url: str,
+    filer_mount_prefixes: Sequence[str] | str | None = None,
     timeout_seconds: float,
     retries: int,
     allow_mount_fallback: bool,
@@ -70,7 +94,7 @@ def preload_image_bytes(
         raise ValueError("data.image_preload_timeout_seconds must be positive")
 
     def load_one(path: str) -> tuple[str, bytes, str]:
-        url = seaweed_filer_url(path, filer_base_url)
+        url = http_filer_url(path, filer_base_url, mount_prefixes=filer_mount_prefixes)
         last_error: OSError | ValueError | None = None
         if url is not None:
             for attempt in range(retries):

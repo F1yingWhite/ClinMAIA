@@ -393,6 +393,7 @@ def load_sft_datasets(
         raise ValueError(
             f"data.train_sample_strategy must be 'head' or 'task_stratified', got {train_sample_strategy!r}."
         )
+    train_dataset: SFTDataset
     if data_cfg.get("train_shards") or data_cfg.get("eval_shards"):
         if not data_cfg.get("train_shards"):
             raise ValueError("data.train_shards is required when shard input is configured.")

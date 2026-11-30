@@ -5,6 +5,7 @@ Ranking metrics use continuous scores independently of parse validity."""
 from __future__ import annotations
 
 import math
+from typing import Any, cast
 
 import numpy as np
 from sklearn.metrics import accuracy_score, average_precision_score, f1_score, roc_auc_score
@@ -94,12 +95,12 @@ def native(values) -> list[float | None]:
     return [float(value) if np.isfinite(value) else None for value in values]
 
 
-def intervals(samples: np.ndarray) -> list[dict]:
+def intervals(samples: np.ndarray) -> list[dict[str, Any]]:
     """Finite-draw percentile 95% intervals with their actual denominators."""
     samples = np.asarray(samples, dtype=float)
     if samples.ndim != 2:
         raise ValueError("Bootstrap samples must be a replicate-by-metric matrix")
-    result = []
+    result: list[dict[str, Any]] = []
     for column in samples.T:
         valid = column[np.isfinite(column)]
         if len(valid):
@@ -127,7 +128,7 @@ def verified_point(truth, prediction, scores, *, include_ba: bool = False) -> np
     y, p, score = _arrays(truth, prediction, scores)
     result = weighted_metrics(y, p, score, np.ones((1, len(y))), include_ba=include_ba)[0]
     if not len(y):
-        return result
+        return cast(np.ndarray, result)
     tn, fp, invalid_negative, fn, tp, invalid_positive = np.asarray(matrix(y, p)).ravel()
     positive, negative = fn + tp + invalid_positive, tn + fp + invalid_negative
 
@@ -167,4 +168,4 @@ def verified_point(truth, prediction, scores, *, include_ba: bool = False) -> np
         not math.isclose(float(actual), float(expected), abs_tol=1e-12, rel_tol=1e-12) for actual, expected in checks
     ):
         raise ValueError("Actual case metrics disagree with sklearn")
-    return result
+    return cast(np.ndarray, result)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 import openpyxl
 import xlsxwriter
@@ -89,7 +90,7 @@ def render_workbook(bundle: ResultsBundle, report: Path, private: Path):
         f"M4-06 explicit label field={contract['field']}; threshold={threshold}. Existing results must not be relabelled as a new target definition through configuration.",
         "Appendices and manifests retain score coverage, invalid outputs, support, valid CI replicate counts and original sources. This export preserves versions, cases and model selection.",
     ] + list(options.get("notes", {}).get("intro", []))
-    failure_groups = {}
+    failure_groups: dict[str, list[dict[str, Any]]] = {}
     for record in internal:
         if record["center"] == "pooled" and record["scope"] == "full_source" and record["score_rows"] == 0:
             failure_groups.setdefault(record["model"], []).append(record)

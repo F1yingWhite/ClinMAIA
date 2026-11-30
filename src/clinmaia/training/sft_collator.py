@@ -8,7 +8,7 @@ import inspect
 import io
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import torch
 
@@ -319,10 +319,10 @@ class MultimodalSFTCollator:
             else:
                 continue
             feature[key] = self._compact_cached_tensor(key, sample_value)
-        key = self._preprocessed_key(example)
-        if key is None:
+        cache_key = self._preprocessed_key(example)
+        if cache_key is None:
             raise RuntimeError("Training row has no centralized preprocessing cache key")
-        self.preprocessed_cache[key] = feature
+        self.preprocessed_cache[cache_key] = feature
 
     def preprocess_epoch_in_memory(
         self,
@@ -718,7 +718,7 @@ class MultimodalSFTCollator:
                 if tokenizer.pad_token_id is not None:
                     labels[labels == tokenizer.pad_token_id] = IGNORE_INDEX
             batch["labels"] = labels
-            return batch
+            return cast(dict[str, torch.Tensor], batch)
         processor_kwargs: dict[str, Any] = {}
         processor_device = self.processor_device()
         if processor_device is not None:
@@ -746,7 +746,7 @@ class MultimodalSFTCollator:
                 if token_id is not None:
                     labels[labels == token_id] = IGNORE_INDEX
         batch["labels"] = labels
-        return batch
+        return cast(dict[str, torch.Tensor], batch)
 
     def _finalize_labels(
         self, batch: dict[str, torch.Tensor], examples: list[dict[str, Any]]

@@ -87,18 +87,23 @@ def main() -> None:
     order = pd.read_csv(args.data / "bootstrap_patient_order.csv")
     aliases = order["anonymous_patient_id"].tolist()
     counts = np.load(args.data / "bootstrap_patient_counts.npy", allow_pickle=False)
+    n_patients = len(aliases)
     if (
-        len(aliases) != 2350
+        n_patients == 0
         or order["anonymous_patient_id"].isna().any()
-        or len(set(aliases)) != 2350
-        or counts.shape != (1000, 2350)
+        or len(set(aliases)) != n_patients
+        or counts.ndim != 2
+        or counts.shape[0] < 1
+        or counts.shape[1] != n_patients
         or not np.issubdtype(counts.dtype, np.integer)
         or (counts < 0).any()
-        or not np.all(counts.sum(axis=1) == 2350)
+        or not np.all(counts.sum(axis=1) == n_patients)
     ):
         raise ValueError("Frozen patient draw frame is incomplete")
+    replicates = int(counts.shape[0])
     models = frame["model"].drop_duplicates().tolist()
-    if len(models) != 23 or len(frame) != 702650:
+    windows = sorted(int(w) for w in frame["cutoff_exclusive_week"].dropna().unique().tolist())
+    if not models or not windows or len(frame) != n_patients * len(models) * len(windows):
         raise ValueError("Full fixed model and patient grid required")
     if frame.duplicated(["anonymous_patient_id", "model", "cutoff_exclusive_week"]).any():
         raise ValueError("Duplicate patient/model/cutoff")
@@ -120,22 +125,23 @@ def main() -> None:
         raise ValueError("Patient window eligibility varies across models")
     summaries = []
     metric_names = ("macro_f1", "roc_auc")
-    metric_path = args.output / "weekly_metrics_patient_bootstrap_1000.csv"
+    metric_path = args.output / f"weekly_metrics_patient_bootstrap_{replicates}.csv"
     replicate_path = args.output / "bootstrap_replicates.csv"
+    check_repeats = sorted({0, replicates // 2, replicates - 1})
     with replicate_path.open("x", encoding="utf-8-sig", newline="") as stream:
         replicates_writer = csv.writer(stream)
         replicates_writer.writerow(
             ["model", "cohort", "cutoff_exclusive_week", "parse_view", "replicate", *metric_names]
         )
         for model in models:
-            for b in range(25, 38):
+            for b in windows:
                 selected = frame[(frame["model"] == model) & (frame["cutoff_exclusive_week"] == b)]
-                if len(selected) != 2350 or set(selected["anonymous_patient_id"]) != set(aliases):
+                if len(selected) != n_patients or set(selected["anonymous_patient_id"]) != set(aliases):
                     raise ValueError("A model window lacks the full fixed patient frame")
                 selected = selected.set_index("anonymous_patient_id").loc[aliases]
                 for cohort in ("full_fixed_test", "not_delivered_sensitivity"):
                     mask = (
-                        np.ones(2350, dtype=bool)
+                        np.ones(n_patients, dtype=bool)
                         if cohort == "full_fixed_test"
                         else selected["not_delivered_eligible"].to_numpy(dtype=bool)
                     )
@@ -147,9 +153,9 @@ def main() -> None:
                     available = np.isfinite(scores)
                     if np.isinf(scores).any() or ((scores[available] < 0) | (scores[available] > 1)).any():
                         raise ValueError("Unreliable continuous score")
-                    draws = np.empty((1000, 3))
+                    draws = np.empty((replicates, 3))
                     with threadpool_limits(limits=1):
-                        for start in range(0, 1000, 32):
+                        for start in range(0, replicates, 32):
                             weights = counts[start : start + 32, mask].astype(float)
                             draws[start : start + len(weights), 0] = macro_f1(y, compatible, weights)
                             draws[start : start + len(weights), 1] = macro_f1(y, strict, weights)
@@ -159,7 +165,7 @@ def main() -> None:
                         for parse_view, prediction, column in (("compatible", compatible, 0), ("strict", strict, 1)):
                             point_macro = macro_f1(y, prediction, unit)[0]
                             independent_check(y, prediction, scores, [point_macro, point_auc])
-                            for repeat in (0, 499, 999):
+                            for repeat in check_repeats:
                                 sampled = np.repeat(np.arange(len(y)), counts[repeat, mask])
                                 independent_check(
                                     y[sampled],
@@ -193,10 +199,10 @@ def main() -> None:
                                     "roc_auc_ci_low": auc_low,
                                     "roc_auc_ci_high": auc_high,
                                     "roc_auc_valid_bootstrap": auc_valid,
-                                    "bootstrap_replicates": 1000,
+                                    "bootstrap_replicates": replicates,
                                 }
                             )
-                            for repeat in range(1000):
+                            for repeat in range(replicates):
                                 replicates_writer.writerow(
                                     [
                                         model,
@@ -214,18 +220,21 @@ def main() -> None:
         writer.writeheader()
         writer.writerows({k: csv_value(v) for k, v in row.items()} for row in summaries)
     actual = pd.read_csv(metric_path)
-    if len(actual) != 1196 or actual.duplicated(["model", "cohort", "cutoff_exclusive_week", "parse_view"]).any():
+    expected_summary_rows = len(models) * len(windows) * 4
+    if (
+        len(actual) != expected_summary_rows
+        or actual.duplicated(["model", "cohort", "cutoff_exclusive_week", "parse_view"]).any()
+    ):
         raise ValueError("Bootstrap summary readback is incomplete or duplicated")
     with replicate_path.open(encoding="utf-8-sig", newline="") as stream:
         readback_replicates = sum(1 for _ in csv.DictReader(stream))
-    if readback_replicates != 1196000:
+    if readback_replicates != expected_summary_rows * replicates:
         raise ValueError("Bootstrap replicate readback has the wrong row count")
     audit = {
         "status": "PASS_ACTUAL_PATIENT_METRICS_AND_BOOTSTRAP",
         "rows": len(actual),
         "replicate_rows": readback_replicates,
-        "bootstrap_replicates": 1000,
-        "frozen_seed": 20261001,
+        "bootstrap_replicates": replicates,
         "sampling_unit": "patient",
         "replacement": True,
         "shared_draws_across_models_and_weeks": True,
@@ -234,7 +243,7 @@ def main() -> None:
         "invalid_predictions_kept_in_macro_f1_denominator": True,
         "auc_uses_only_verified_available_scores": True,
         "undefined_draws_excluded_per_metric_and_counted": True,
-        "independent_actual_point_and_replicates_checked": [0, 499, 999],
+        "independent_actual_point_and_replicates_checked": check_repeats,
         "tests_run": False,
         "digests_computed": False,
         "new_inference": False,

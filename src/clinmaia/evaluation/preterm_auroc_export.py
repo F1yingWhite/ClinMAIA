@@ -62,13 +62,13 @@ def auc(scored: dict) -> float | None:
     return float(roc_auc_score(labels, [item[1] for item in values]))
 
 
-def validate_auc_intervals(metrics: list[dict]) -> None:
+def validate_auc_intervals(metrics: list[dict], *, replicates: int) -> None:
     """Validate inherited patient bootstrap ranges and identical score parse views."""
-    intervals = {}
+    intervals: dict[tuple[str, str, int], tuple[float | None, float | None, float | None, int]] = {}
     for row in metrics:
         point, low, high = (number(row[field]) for field in ("roc_auc", "roc_auc_ci_low", "roc_auc_ci_high"))
         valid = int(row["roc_auc_valid_bootstrap"])
-        if int(row["bootstrap_replicates"]) != 1000 or not 0 <= valid <= 1000:
+        if int(row["bootstrap_replicates"]) != replicates or not 0 <= valid <= replicates:
             raise ValueError("Continuous AUROC bootstrap replicate count differs from the frozen protocol")
         for value in (point, low, high):
             if value is not None and (not math.isfinite(value) or not 0 <= value <= 1):
@@ -88,13 +88,21 @@ def validate_auc_intervals(metrics: list[dict]) -> None:
 
 
 def validate_predictions(
-    path: Path, metrics: list[dict], paired: list[dict], models: set[str], bootstrap_patients: set[str]
+    path: Path,
+    metrics: list[dict],
+    paired: list[dict],
+    models: set[str],
+    bootstrap_patients: set[str],
+    *,
+    windows: list[int],
+    reference_model: str,
 ) -> dict:
-    counts = defaultdict(Counter)
-    members = defaultdict(set)
-    scored = defaultdict(dict)
-    patients = {}
-    patient_centers = {}
+    counts: defaultdict[tuple[str, int, str], Counter[str]] = defaultdict(Counter)
+    members: defaultdict[tuple[str, int, str], set[str]] = defaultdict(set)
+    scored: defaultdict[tuple[str, int, str], dict[str, tuple[int, float]]] = defaultdict(dict)
+    patients: dict[str, int] = {}
+    patient_centers: dict[str, str] = {}
+    window_set = set(windows)
     row_count = 0
     with path.open(encoding="utf-8-sig", newline="") as stream:
         for row in csv.DictReader(stream):
@@ -109,7 +117,7 @@ def validate_predictions(
                 not patient
                 or not center
                 or model not in models
-                or cutoff not in range(25, 38)
+                or cutoff not in window_set
                 or row["task_id"] != "M1-05"
             ):
                 raise ValueError("Anonymous prediction membership differs from the frozen experiment")
@@ -139,13 +147,12 @@ def validate_predictions(
                     scored[key][patient] = truth, score
                 else:
                     counts[key]["missing_score"] += 1
-    if row_count != 702650 or len(patients) != 2350 or sum(patients.values()) != 113:
+    expected_rows = len(models) * len(windows) * len(bootstrap_patients)
+    if row_count != expected_rows or set(patients) != bootstrap_patients:
         raise ValueError("Full anonymous patient export differs from the established frame")
-    if set(patients) != bootstrap_patients:
-        raise ValueError("Prediction patients differ from the inherited bootstrap patient frame")
-    for cutoff in range(25, 38):
+    for cutoff in windows:
         for cohort in (FULL, SENSITIVITY):
-            reference = members["s3-v3-step500", cutoff, cohort]
+            reference = members[reference_model, cutoff, cohort]
             if cohort == FULL and reference != bootstrap_patients:
                 raise ValueError("A full model window does not contain the complete frozen patient frame")
             if any(members[model, cutoff, cohort] != reference for model in models):
@@ -159,7 +166,7 @@ def validate_predictions(
         check_number(actual_auc.get(key), row["roc_auc"])
     for row in paired:
         cutoff = int(row["cutoff_exclusive_week"])
-        ours = scored["s3-v3-step500", cutoff, FULL]
+        ours = scored[reference_model, cutoff, FULL]
         comparator = scored[row["model"], cutoff, FULL]
         common = ours.keys() & comparator.keys()
         if (
@@ -197,9 +204,19 @@ def cell_value(value: str):
     return int(numeric) if numeric.is_integer() else numeric
 
 
-def export(source: Path, output: Path) -> None:
+def _resolve_metrics_path(source: Path) -> Path:
+    default_path = source / "bootstrap/weekly_metrics_patient_bootstrap_1000.csv"
+    if default_path.is_file():
+        return default_path
+    candidates = sorted((source / "bootstrap").glob("weekly_metrics_patient_bootstrap_*.csv"))
+    if len(candidates) == 1:
+        return candidates[0]
+    return default_path
+
+
+def export(source: Path, output: Path, *, reference_model: str | None = None) -> None:
     paths = {
-        "metrics": source / "bootstrap/weekly_metrics_patient_bootstrap_1000.csv",
+        "metrics": _resolve_metrics_path(source),
         "paired": source / "paired_auc_coverage.csv",
         "predictions": source / "patient_predictions.csv",
         "catalog": source / "model_catalog.csv",
@@ -213,7 +230,15 @@ def export(source: Path, output: Path) -> None:
     before = {name: stat_state(path) for name, path in paths.items()}
     metrics, paired, catalog = (read_csv(paths[name]) for name in ("metrics", "paired", "catalog"))
     models = {row["model"] for row in catalog}
-    if len(models) != 23 or len(catalog) != 23 or len(metrics) != 1196 or len(paired) != 299:
+    windows = sorted({int(row["cutoff_exclusive_week"]) for row in metrics})
+    if not models or len(catalog) != len(models) or not windows:
+        raise ValueError("Source model/window catalogue is empty or has duplicate models")
+    if reference_model is not None and reference_model not in models:
+        raise ValueError(f"Reference model {reference_model!r} is not in model_catalog.csv")
+    resolved_reference = reference_model if reference_model is not None else str(catalog[0]["model"])
+    expected_metric_count = len(models) * len(windows) * 4
+    expected_paired_count = len(models) * len(windows)
+    if len(metrics) != expected_metric_count or len(paired) != expected_paired_count:
         raise ValueError("Source model/window coverage differs from the frozen experiment")
     keys = {(r["model"], r["cohort"], r["parse_view"], int(r["cutoff_exclusive_week"])) for r in metrics}
     expected = {
@@ -221,12 +246,12 @@ def export(source: Path, output: Path) -> None:
         for model in models
         for cohort in (FULL, SENSITIVITY)
         for parse in ("strict", "compatible")
-        for cutoff in range(25, 38)
+        for cutoff in windows
     }
     if keys != expected or len(keys) != len(metrics):
         raise ValueError("Metric rows have missing or duplicate source keys")
     paired_keys = {(r["model"], int(r["cutoff_exclusive_week"])) for r in paired}
-    if paired_keys != {(model, cutoff) for model in models for cutoff in range(25, 38)}:
+    if paired_keys != {(model, cutoff) for model in models for cutoff in windows}:
         raise ValueError("Paired rows have missing or duplicate source keys")
     inherited = {
         name: json.loads(paths[name].read_text(encoding="utf-8")) for name in ("export_audit", "bootstrap_audit")
@@ -236,10 +261,11 @@ def export(source: Path, output: Path) -> None:
     if inherited["bootstrap_audit"]["status"] != "PASS_ACTUAL_PATIENT_METRICS_AND_BOOTSTRAP":
         raise ValueError("The source patient bootstrap is not audited")
     bootstrap_audit = inherited["bootstrap_audit"]
+    replicates = int(bootstrap_audit["bootstrap_replicates"])
     if (
-        bootstrap_audit["rows"] != len(metrics)
-        or bootstrap_audit["replicate_rows"] != len(metrics) * 1000
-        or bootstrap_audit["bootstrap_replicates"] != 1000
+        replicates < 1
+        or bootstrap_audit["rows"] != len(metrics)
+        or bootstrap_audit["replicate_rows"] != len(metrics) * replicates
         or bootstrap_audit["sampling_unit"] != "patient"
         or bootstrap_audit["replacement"] is not True
         or bootstrap_audit["shared_draws_across_models_and_weeks"] is not True
@@ -249,20 +275,29 @@ def export(source: Path, output: Path) -> None:
         raise ValueError("Inherited continuous bootstrap protocol or source row counts differ")
     patient_order = read_csv(paths["bootstrap_order"])
     bootstrap_patients = {row["anonymous_patient_id"] for row in patient_order}
+    n_patients = len(patient_order)
     multiplicities = np.load(paths["bootstrap_counts"], allow_pickle=False)
     if (
-        len(patient_order) != 2350
-        or len(bootstrap_patients) != 2350
+        n_patients == 0
+        or len(bootstrap_patients) != n_patients
         or "" in bootstrap_patients
-        or [int(row["patient_index"]) for row in patient_order] != list(range(2350))
-        or multiplicities.shape != (1000, 2350)
+        or [int(row["patient_index"]) for row in patient_order] != list(range(n_patients))
+        or multiplicities.shape != (replicates, n_patients)
         or not np.issubdtype(multiplicities.dtype, np.integer)
         or (multiplicities < 0).any()
-        or not np.all(multiplicities.sum(axis=1) == 2350)
+        or not np.all(multiplicities.sum(axis=1) == n_patients)
     ):
         raise ValueError("Inherited continuous bootstrap patient order or draw multiplicities are invalid")
-    validate_auc_intervals(metrics)
-    validation = validate_predictions(paths["predictions"], metrics, paired, models, bootstrap_patients)
+    validate_auc_intervals(metrics, replicates=replicates)
+    validation = validate_predictions(
+        paths["predictions"],
+        metrics,
+        paired,
+        models,
+        bootstrap_patients,
+        windows=windows,
+        reference_model=resolved_reference,
+    )
     export_audit = inherited["export_audit"]
     if (
         validation["prediction_rows_checked_once"] != export_audit["rows"]
@@ -271,24 +306,25 @@ def export(source: Path, output: Path) -> None:
         or validation["negative_patients"] != export_audit["negative_patients"]
         or validation["patients_by_center"] != export_audit["center_patients"]
         or len(models) != export_audit["model_count"]
-        or export_audit["windows"] != 13
+        or len(windows) != export_audit["windows"]
     ):
         raise ValueError("Anonymous patient export and its inherited audit disagree")
     main = [row for row in metrics if row["parse_view"] == "compatible" and row["cohort"] == FULL]
     sensitivity = [row for row in metrics if row["parse_view"] == "compatible" and row["cohort"] == SENSITIVITY]
-    if len(main) != 299 or len(sensitivity) != 299:
+    if len(main) != expected_paired_count or len(sensitivity) != expected_paired_count:
         raise ValueError("The exported cohort tables are incomplete")
     output.mkdir(parents=True, exist_ok=False)
-    shutil.copyfile(paths["metrics"], output / "source_all_metrics_1196.csv")
+    all_metrics_name = f"source_all_metrics_{len(metrics)}.csv"
+    shutil.copyfile(paths["metrics"], output / all_metrics_name)
     shutil.copyfile(paths["paired"], output / "paired_auc_coverage.csv")
     shutil.copyfile(paths["catalog"], output / "model_catalog.csv")
     write_csv(output / "continuous_main_auroc.csv", main)
     write_csv(output / "continuous_not_delivered_sensitivity.csv", sensitivity)
     tables = [
-        ("Main_299", main),
-        ("Undelivered_sensitivity_299", sensitivity),
-        ("Common_case_coverage_299", paired),
-        ("Original_metrics_1196", metrics),
+        (f"Main_{len(main)}", main),
+        (f"Undelivered_sensitivity_{len(sensitivity)}", sensitivity),
+        (f"Common_case_coverage_{len(paired)}", paired),
+        (f"Original_metrics_{len(metrics)}", metrics),
         ("Model catalogue", catalog),
     ]
     workbook = Workbook()
@@ -320,19 +356,20 @@ def export(source: Path, output: Path) -> None:
     for name, path in paths.items():
         if stat_state(path) != before[name]:
             raise ValueError("Frozen source changed during export")
-    for filename, expected_rows in (
-        ("source_all_metrics_1196.csv", metrics),
+    for filename, expected_csv_rows in (
+        (all_metrics_name, metrics),
         ("paired_auc_coverage.csv", paired),
         ("continuous_main_auroc.csv", main),
         ("continuous_not_delivered_sensitivity.csv", sensitivity),
     ):
-        if read_csv(output / filename) != expected_rows:
+        if read_csv(output / filename) != expected_csv_rows:
             raise ValueError("Exported CSV readback differs from source fields")
     audit = {
         "status": "PASS_EXISTING_CONTINUOUS_AUROC_EXPORT",
         "task": "M1-05",
-        "models": 23,
-        "windows": 13,
+        "reference_model": resolved_reference,
+        "models": len(models),
+        "windows": len(windows),
         "main_rows": len(main),
         "sensitivity_rows": len(sensitivity),
         "source_all_metric_rows": len(metrics),
@@ -342,7 +379,7 @@ def export(source: Path, output: Path) -> None:
         "source_files": {name: {"path": str(path), "stat": before[name]} for name, path in paths.items()},
         "bootstrap": {
             "recomputed": False,
-            "replicates": 1000,
+            "replicates": replicates,
             "sampling_unit": "patient",
             "patient_order_and_multiplicities_checked": True,
             "auc_interval_ranges_and_parse_view_consistency_checked": True,
@@ -366,20 +403,18 @@ def export(source: Path, output: Path) -> None:
     (output / "AUDIT.json").write_text(json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (output / "README.md").write_text(
         "# Existing continuous-decision AUROC results\n\n"
-        "Completed M1-05 spontaneous preterm-birth results only: 23 models and 13 cutoffs, using history before 25 through 37 weeks. "
-        "The main table has 2,350 patients (113 positive, 2,237 negative) at each cutoff and 299 rows; the undelivered sensitivity analysis has another 299 rows.\n\n"
+        f"Completed M1-05 spontaneous preterm-birth results: {len(models)} models and {len(windows)} cutoffs "
+        f"(weeks {min(windows)} through {max(windows)}). "
+        f"The main table has {validation['unique_patients']:,} patients "
+        f"({validation['positive_patients']:,} positive, {validation['negative_patients']:,} negative) at each cutoff "
+        f"and {len(main)} rows; the undelivered sensitivity analysis has {len(sensitivity)} rows.\n\n"
         "`continuous_main_auroc.csv` uses compatible parsing in the full fixed test set; "
         "`continuous_not_delivered_sensitivity.csv` uses compatible parsing in the undelivered cohort. "
-        "`source_all_metrics_1196.csv` retains all original strict/compatible results for both cohorts. "
-        "`paired_auc_coverage.csv` describes cases with scores shared with MAIA. The workbook contains these tables and the model catalogue.\n\n"
-        "A single pass checks 702,650 anonymous source rows, patient/model-window uniqueness, denominators and score coverage. "
-        "Point estimates are independently recalculated from actual labels and continuous scores; 95% confidence intervals reuse 1,000 audited patient bootstrap draws. "
-        "No new inference or repeated bootstrap is performed.\n\n"
-        "A positive label requires a spontaneous preterm mechanism and delivery before 37 weeks; delivery gestation alone cannot reconstruct it. "
-        "VBAC and intraoperative haemorrhage with placenta praevia have no completed window-level results in this batch. "
-        "Later full-test cutoffs include delivered patients and represent retrospective accumulation of history. "
-        "The undelivered sensitivity cohort has no positive cases before the 37-week cutoff, so AUROC is undefined. "
-        "See tables for score coverage; HuatuoGPT-Vision-34B has no eligible continuous scores.\n",
+        f"`{all_metrics_name}` retains all original strict/compatible results for both cohorts. "
+        f"`paired_auc_coverage.csv` describes cases with scores shared with `{resolved_reference}`. The workbook contains these tables and the model catalogue.\n\n"
+        f"A single pass checks {validation['prediction_rows_checked_once']:,} anonymous source rows, patient/model-window uniqueness, denominators and score coverage. "
+        f"Point estimates are independently recalculated from actual labels and continuous scores; 95% confidence intervals reuse {replicates:,} audited patient bootstrap draws. "
+        "No new inference or repeated bootstrap is performed.\n",
         encoding="utf-8",
     )
     print(json.dumps({"status": audit["status"], "output": str(output), "validation": validation}, ensure_ascii=False))
@@ -391,8 +426,13 @@ def main() -> None:
         "--source", type=Path, required=True, help="Reviewed anonymous prediction and patient bootstrap package"
     )
     parser.add_argument("--output", type=Path, required=True, help="New AUROC export directory")
+    parser.add_argument(
+        "--reference-model",
+        default=None,
+        help="Optional reference model identifier in model_catalog.csv (defaults to the first catalog entry).",
+    )
     args = parser.parse_args()
-    export(args.source, args.output)
+    export(args.source, args.output, reference_model=args.reference_model)
 
 
 if __name__ == "__main__":

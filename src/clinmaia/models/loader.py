@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     import torch
@@ -54,7 +54,7 @@ def build_quant_config(model_cfg: dict[str, Any]) -> BitsAndBytesConfig | None:
 def read_model_config(model_path: str) -> dict[str, Any]:
     config_path = Path(model_path) / "config.json"
     with config_path.open("r", encoding="utf-8") as f:
-        return json.load(f)
+        return cast(dict[str, Any], json.load(f))
 
 
 def text_only_model_class(model_type: str) -> Any | None:

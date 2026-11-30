@@ -22,7 +22,7 @@ class ScoreRow(TypedDict):
 ROOT = find_repo_root(Path(__file__))
 DEFAULT_INPUT = ROOT / "outputs/figures/non_finetuned_ability_scores.csv"
 DEFAULT_OUTPUT = ROOT / "outputs/figures/non_finetuned_ability_radar_echarts.html"
-DEFAULT_EXCEL = ROOT / "outputs/reports/workbooks/实验结果整理.xlsx"
+DEFAULT_EXCEL = ROOT / "outputs/reports/workbooks/benchmark_results.xlsx"
 DEFAULT_EXCEL_OUTPUT = ROOT / "outputs/figures/all_tasks_ability_radar_echarts.html"
 MINMAX_FLOOR = 0.2
 
@@ -33,11 +33,55 @@ CATEGORY_LABELS = {
     "genetics": "Genetics",
     "imaging": "Imaging",
 }
-OWNER_CATEGORY_MAP = {
-    "许": "timeseries",
-    "王": "text",
-    "吴": "genetics",
-    "潘": "imaging",
+MODALITY_ALIASES = {
+    "timeseries": "timeseries",
+    "time series": "timeseries",
+    "time-series": "timeseries",
+    "time_series": "timeseries",
+    "text": "text",
+    "clinical text": "text",
+    "genetics": "genetics",
+    "genetic": "genetics",
+    "genomics": "genetics",
+    "imaging": "imaging",
+    "image": "imaging",
+    "vision": "imaging",
+}
+TASK_MODALITY_MAP = {
+    "M1-01": "text",
+    "M1-02": "timeseries",
+    "M1-03": "text",
+    "M1-04": "timeseries",
+    "M1-05": "text",
+    "M1-06": "text",
+    "M1-07": "text",
+    "M2-01": "imaging",
+    "M2-02": "imaging",
+    "M2-03": "imaging",
+    "M2-04": "imaging",
+    "M2-05": "imaging",
+    "M2-06": "genetics",
+    "M2-07": "genetics",
+    "M2-08": "genetics",
+    "M2-09": "imaging",
+    "M3-01": "imaging",
+    "M3-02": "timeseries",
+    "M3-03": "timeseries",
+    "M3-04": "timeseries",
+    "M4-01": "text",
+    "M4-02": "text",
+    "M4-03": "timeseries",
+    "M4-04": "timeseries",
+    "M4-05": "text",
+    "M4-06": "text",
+    "M4-07": "timeseries",
+    "M5-01": "timeseries",
+    "M5-02": "timeseries",
+    "M5-03": "timeseries",
+    "M5-04": "timeseries",
+    "M5-05": "text",
+    "M5-06": "text",
+    "M5-07": "imaging",
 }
 
 TASK_LABELS = {
@@ -80,7 +124,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--source", choices=["csv", "excel"], default="csv")
     parser.add_argument("--input", type=Path, default=DEFAULT_INPUT)
     parser.add_argument("--excel", type=Path, default=DEFAULT_EXCEL)
-    parser.add_argument("--sheet", default="实验结果汇总")
+    parser.add_argument("--sheet", default="Summary")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument(
         "--models",
@@ -100,7 +144,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--split-modalities",
         action="store_true",
-        help="When reading Excel, also write owner-based modality radar HTML files.",
+        help="When reading Excel, also write modality-based radar HTML files.",
     )
     return parser.parse_args(argv)
 
@@ -155,48 +199,62 @@ def compact_text(value: Any) -> str:
 
 
 def short_task_name(text: str) -> str:
+    lowered = compact_text(text).lower()
     mapping = [
-        ("血压", "BP"),
-        ("妊娠期糖尿病", "GDM"),
-        ("胰岛素", "Insulin"),
-        ("营养", "Nutrition"),
-        ("感染", "Infection"),
-        ("血栓", "Thrombosis"),
-        ("胎儿分割", "Fetal seg."),
-        ("泌乳", "Feeding"),
-        ("超声报告", "US report"),
-        ("MRI", "MRI report"),
-        ("基因", "Gene QA"),
-        ("胎儿生长", "Fetal growth"),
-        ("胎盘", "Placenta"),
-        ("头围", "Head circ."),
-        ("脐动脉", "UA flow"),
-        ("早产儿喂养与肠道微生态", "Preterm gut"),
-        ("基于母体信息", "Maternal delivery"),
-        ("胎心", "CTG"),
-        ("酸中毒", "Acidosis"),
-        ("分娩结局", "Delivery"),
-        ("PPH", "PPH"),
-        ("出血", "Bleeding"),
-        ("宫颈", "Cervix"),
-        ("Apgar", "Apgar"),
-        ("窒息", "Asphyxia"),
-        ("黄疸", "Jaundice"),
-        ("肺炎", "Pneumonia"),
-        ("胆红素", "Bilirubin"),
+        ("blood pressure", "BP"),
+        ("gestational diabetes", "GDM"),
+        ("insulin", "Insulin"),
+        ("pre-eclampsia", "EOPE/GH"),
+        ("preterm birth", "sPTB"),
+        ("nutrition", "Nutrition"),
+        ("infection", "Infection"),
+        ("thrombo", "Thrombosis"),
+        ("localisation", "Fetal seg."),
+        ("localization", "Fetal seg."),
+        ("segmentation", "Fetal seg."),
+        ("ultrasound plane", "US planes"),
+        ("head circumference", "Head circ."),
+        ("ultrasound report", "US report"),
+        ("mri", "MRI report"),
+        ("nipt", "NIPT"),
+        ("cma", "CMA/CNV"),
+        ("cnv", "CMA/CNV"),
+        ("wes", "WES"),
+        ("structural anomal", "FSA risk"),
+        ("amniotic fluid", "AFV"),
+        ("fetal growth trajectory", "Growth traj."),
+        ("fetal growth", "Fetal growth"),
+        ("placenta", "Placenta"),
+        ("doppler", "UA flow"),
+        ("vbac", "VBAC"),
+        ("ctg", "CTG"),
+        ("cardiotocography", "CTG"),
+        ("acid", "Acidosis"),
+        ("delivery", "Delivery"),
+        ("postpartum hemorrhage", "PPH"),
+        ("postpartum haemorrhage", "PPH"),
+        ("pph", "PPH"),
+        ("bleeding", "Bleeding"),
+        ("hemorrhage", "Haemorrhage"),
+        ("haemorrhage", "Haemorrhage"),
+        ("cervix", "Cervix"),
+        ("apgar", "Apgar"),
+        ("asphyxia", "Asphyxia"),
+        ("bilirubin", "Bilirubin"),
+        ("jaundice", "Jaundice"),
+        ("lactation", "Feeding"),
+        ("necrot", "FI/NEC"),
+        ("pneumonia", "Pneumonia"),
     ]
     for key, label in mapping:
-        if key in text:
+        if key in lowered:
             return label
-    text = re.sub(r"^\d+(\.\d+)?\s*", "", text)
-    return text[:16] if text else "Task"
+    cleaned = re.sub(r"^\d+(\.\d+)?\s*", "", compact_text(text))
+    return cleaned[:16] if cleaned else "Task"
 
 
 def short_metric_name(text: str) -> str:
     cleaned = compact_text(text)
-    for source_word in ("私有数据", "公开数据", "本地数据"):
-        cleaned = cleaned.replace(source_word, "")
-    cleaned = compact_text(cleaned)
     if not cleaned:
         return ""
     if "Balanced Accuracy" in cleaned:
@@ -205,17 +263,23 @@ def short_metric_name(text: str) -> str:
         return "Jaccard"
     metric_map = [
         ("Macro-F1", "Macro-F1"),
-        ("标签命中率", "Hit"),
+        ("BERTScore", "BERTScore"),
+        ("AUROC", "AUROC"),
         ("Weighted Jaccard", "W-Jaccard"),
-        ("Weighted 命中率", "W-Hit"),
+        ("Weighted Hit", "W-Hit"),
         ("Jaccard", "Jaccard"),
         ("DICE", "Dice"),
         ("Dice", "Dice"),
+        ("IoU", "IoU"),
+        ("MAPE", "MAPE"),
+        ("RMSE", "RMSE"),
         ("R^2", "R2"),
         ("R²", "R2"),
         ("F1", "F1"),
         ("MAE", "MAE"),
+        ("AP", "AP"),
         ("Acc", "Acc"),
+        ("Hit", "Hit"),
         ("R@1", "R@1"),
         ("R@3", "R@3"),
         ("MRR", "MRR"),
@@ -238,17 +302,21 @@ def axis_label_from_task_id(task_id: str, metric_name: str) -> str:
     return label
 
 
-def category_from_owner(owner: Any) -> str:
-    owner_text = compact_text(owner)
-    for name, category in OWNER_CATEGORY_MAP.items():
-        if name in owner_text:
+def category_from_modality(modality: Any, task_id: str | None = None) -> str:
+    modality_text = compact_text(modality).lower()
+    if modality_text in MODALITY_ALIASES:
+        return MODALITY_ALIASES[modality_text]
+    for alias, category in MODALITY_ALIASES.items():
+        if alias in modality_text:
             return category
+    if task_id and task_id in TASK_MODALITY_MAP:
+        return TASK_MODALITY_MAP[task_id]
     return "text"
 
 
 def lower_is_better(task_name: str, metric_name: str) -> bool:
     text = f"{task_name} {metric_name}".lower()
-    return any(marker in text for marker in ["mae", "rmse", "hc18", "营养估计", "头围测量"])
+    return any(marker in text for marker in ["mae", "rmse", "mape", "hc18"])
 
 
 def clip01(value: float) -> float:
@@ -257,7 +325,7 @@ def clip01(value: float) -> float:
 
 def metric_kind(task_name: str, metric_name: str) -> str:
     text = f"{task_name} {metric_name}".lower()
-    if any(marker in text for marker in ["mae", "rmse", "hc18", "营养估计", "头围测量"]):
+    if any(marker in text for marker in ["mae", "rmse", "mape", "hc18"]):
         return "error"
     if "r^2" in text or "r²" in text:
         return "r2"
@@ -267,17 +335,19 @@ def metric_kind(task_name: str, metric_name: str) -> str:
             "Accuracy",
             "Balanced Accuracy",
             "Macro-F1",
+            "BERTScore",
+            "AUROC",
+            "AP",
             "F1",
             "DICE",
             "Dice",
             "IoU",
             "Jaccard",
             "Acc",
+            "Hit",
             "R@1",
             "R@3",
             "MRR",
-            "标签命中率",
-            "命中率",
             "cervix",
             "fundus",
             "chest_xray",
@@ -356,19 +426,19 @@ def read_excel_score_data(
         model_rows.append((row_idx, label))
 
     axes: list[dict[str, Any]] = []
-    current_owner = ""
+    current_modality = ""
     current_task_id: str | None = None
     current_task_name = ""
     for col_idx in range(2, ws.max_column + 1):
-        owner = compact_text(ws.cell(1, col_idx).value)
+        modality = compact_text(ws.cell(1, col_idx).value)
         task_name = compact_text(ws.cell(3, col_idx).value)
         metric_name = compact_text(ws.cell(4, col_idx).value)
         task_id = ws.cell(2, col_idx).value
 
         if task_name in {"Obs-Score", "Scored samples"}:
             break
-        if owner:
-            current_owner = owner
+        if modality:
+            current_modality = modality
         if task_name:
             current_task_name = task_name
         if task_id not in (None, ""):
@@ -385,8 +455,8 @@ def read_excel_score_data(
             {
                 "label": axis_label_from_task_id(current_task_id, metric_name),
                 "task_id": current_task_id,
-                "owner": current_owner,
-                "category": category_from_owner(current_owner),
+                "modality": current_modality,
+                "category": category_from_modality(current_modality, current_task_id),
                 "task_name": current_task_name,
                 "metric_name": metric_name,
                 "values": raw_values,

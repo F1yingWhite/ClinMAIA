@@ -9,7 +9,7 @@ import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from clinmaia.config import find_repository_root
 
@@ -76,7 +76,7 @@ def normalized_threshold(value: str) -> str:
 
 def source_label_contract(config: ExportConfig, source: dict[str, Any], task: str) -> dict[str, Any]:
     """Require an explicit contract for original source wording and version."""
-    return source.get("label_contracts", config.value["label_contracts"])[task]
+    return cast(dict[str, Any], source.get("label_contracts", config.value["label_contracts"])[task])
 
 
 class SourceReader:
@@ -201,7 +201,7 @@ class ExportConfig:
         return {task: contract["title"] for task, contract in self.value["label_contracts"].items()}
 
     def admitted(self, record: dict[str, Any]) -> bool:
-        return record["rows"] >= 30 and min(record["positive"], record["negative"]) >= 5
+        return bool(record["rows"] >= 30 and min(record["positive"], record["negative"]) >= 5)
 
 
 @dataclass(frozen=True)

@@ -1,3 +1,5 @@
+from typing import Any, cast
+
 from clinmaia.text.metrics import (
     binary_metrics,
     generated_metrics,
@@ -8,8 +10,8 @@ from clinmaia.text.metrics import (
 from clinmaia.text.servers.base import serve
 
 
-def binary(gold: list[int], scores: list[float], threshold: float = 0.5) -> dict:
-    return binary_metrics(gold, scores, threshold)
+def binary(gold: list[int], scores: list[float], threshold: float = 0.5) -> dict[Any, Any]:
+    return cast(dict[Any, Any], binary_metrics(gold, scores, threshold))
 
 
 def multilabel(task: str, prediction_rows: list[dict], gold: list[list[int]], scores: list[list[float]]) -> dict:

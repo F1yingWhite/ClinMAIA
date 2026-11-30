@@ -6,7 +6,7 @@ the pretrained decoder. Its architecture comes from the retained uni2ts core.
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import torch
 import torch.nn.functional as functional
@@ -174,6 +174,7 @@ class Model(nn.Module):
         self.task = task
         self.foundation = load_foundation(initialize, checkpoint_dir)
         self.projection = nn.Sequential(nn.RMSNorm(384), nn.Linear(384, 512))
+        self.head: Any
         if head_design in ["profile_geometric_level", "profile_geometric_memory"]:
             from .model_geometric_time import ProfileGeometricLevelHead, ProfileGeometricMemoryHead
 

@@ -10,6 +10,7 @@ import shutil
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import matplotlib
 
@@ -20,7 +21,7 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import MultipleLocator
 from PIL import Image
 
-MAIA = "s3-v3-step500"
+DEFAULT_REFERENCE_MODEL = "clinmaia"
 MAIN = "full_fixed_test"
 SENSITIVITY = "not_delivered_sensitivity"
 WEEKS = tuple(range(25, 38))
@@ -114,8 +115,7 @@ def write_csv(path: Path, rows: list[dict], fields: tuple | list) -> None:
 
 def short_name(display: str) -> str:
     return (
-        display.replace("MAIA (S3 v3 step500)", "MAIA (v3 step500)")
-        .replace("-Instruct", "")
+        display.replace("-Instruct", "")
         .replace("-HF", "")
         .replace("InternVL2_5", "InternVL2.5")
         .replace("medgemma", "MedGemma")
@@ -124,12 +124,12 @@ def short_name(display: str) -> str:
     )
 
 
-def model_styles(catalog: list[dict[str, str]]) -> dict[str, dict]:
+def model_styles(catalog: list[dict[str, str]], *, reference_model: str) -> dict[str, dict]:
     styles = {}
     baseline_index = 0
     for row in catalog:
         model = row["model"]
-        if model == MAIA:
+        if model == reference_model:
             color, linestyle, linewidth = "#C62828", "-", 3.0
         else:
             color = PALETTE[baseline_index % len(PALETTE)]
@@ -157,19 +157,23 @@ def table_index(rows: list[dict[str, str]], cohort: str) -> dict[tuple[str, int]
 
 
 def check_sources(tables: dict, models: list[str]) -> dict:
-    expected = {(model, week) for model in models for week in WEEKS}
+    if not models or len(models) != len(set(models)):
+        raise ValueError("The frozen catalog must contain unique models.")
     indexes = {
         "main": table_index(tables["continuous_main_auroc.csv"], MAIN),
         "sensitivity": table_index(tables["continuous_not_delivered_sensitivity.csv"], SENSITIVITY),
         "nine_main": table_index(tables["overall_metrics.csv"], MAIN),
         "nine_sensitivity": table_index(tables["overall_metrics.csv"], SENSITIVITY),
     }
-    if len(models) != 23 or len(set(models)) != 23:
-        raise ValueError("The frozen catalog must contain exactly 23 unique models.")
+    weeks = tuple(sorted({week for _, week in indexes["main"]}))
+    if not weeks:
+        raise ValueError("No cutoff weeks found in main AUROC table.")
+    expected = {(model, week) for model in models for week in weeks}
     for name, index in indexes.items():
         if set(index) != expected:
             raise ValueError(f"Incomplete model/cutoff membership in {name}.")
     differences = {"macro_f1": 0.0, "roc_auc": 0.0}
+    main_denominator: tuple[int, int, int] | None = None
     for ci_key, nine_key in (("main", "nine_main"), ("sensitivity", "nine_sensitivity")):
         ci_index, nine_index = indexes[ci_key], indexes[nine_key]
         for key in expected:
@@ -184,8 +188,11 @@ def check_sources(tables: dict, models: list[str]) -> dict:
             n, positive, negative = (int(row[field]) for field in ("n", "positive", "negative"))
             if n != positive + negative or n != int(row["score_n"]) + int(row["missing_score"]):
                 raise ValueError(f"Invalid aggregate denominator accounting: {key}")
-            if ci_key == "main" and (n, positive, negative) != (2350, 113, 2237):
-                raise ValueError(f"Unexpected fixed-test denominator: {key}")
+            if ci_key == "main":
+                if main_denominator is None:
+                    main_denominator = (n, positive, negative)
+                elif (n, positive, negative) != main_denominator:
+                    raise ValueError(f"Unexpected fixed-test denominator: {key}")
             for metric in differences:
                 a, b = number(row[metric]), number(original[metric])
                 if math.isnan(a) != math.isnan(b):
@@ -195,17 +202,27 @@ def check_sources(tables: dict, models: list[str]) -> dict:
                     differences[metric] = max(differences[metric], difference)
                     if difference > 1e-12:
                         raise ValueError(f"Material metric mismatch: {key}, {metric}")
-    return {"indexes": indexes, "max_source_numeric_difference": differences}
+    assert main_denominator is not None
+    return {
+        "indexes": indexes,
+        "weeks": weeks,
+        "main_denominator": main_denominator,
+        "max_source_numeric_difference": differences,
+    }
 
 
 def check_auroc_sources(tables: dict, models: list[str]) -> dict:
-    expected = {(model, week) for model in models for week in WEEKS}
-    if len(models) != 23 or len(set(models)) != 23:
-        raise ValueError("The frozen catalog must contain exactly 23 unique models.")
+    if not models or len(models) != len(set(models)):
+        raise ValueError("The frozen catalog must contain unique models.")
     indexes = {
         "main": table_index(tables["continuous_main_auroc.csv"], MAIN),
         "sensitivity": table_index(tables["continuous_not_delivered_sensitivity.csv"], SENSITIVITY),
     }
+    weeks = tuple(sorted({week for _, week in indexes["main"]}))
+    if not weeks:
+        raise ValueError("No cutoff weeks found in main AUROC table.")
+    expected = {(model, week) for model in models for week in weeks}
+    main_denominator: tuple[int, int, int] | None = None
     for name, index in indexes.items():
         if set(index) != expected:
             raise ValueError(f"Incomplete model/cutoff membership in {name}.")
@@ -220,28 +237,46 @@ def check_auroc_sources(tables: dict, models: list[str]) -> dict:
                 raise ValueError(f"Invalid aggregate denominator accounting: {key}")
             if score_n != score_positive + score_negative:
                 raise ValueError(f"Invalid score subset accounting: {key}")
-            if name == "main" and (n, positive, negative) != (2350, 113, 2237):
-                raise ValueError(f"Unexpected fixed-test denominator: {key}")
+            if name == "main":
+                if main_denominator is None:
+                    main_denominator = (n, positive, negative)
+                elif (n, positive, negative) != main_denominator:
+                    raise ValueError(f"Unexpected fixed-test denominator: {key}")
             if bool(row["roc_auc"]) != (score_positive > 0 and score_negative > 0):
                 raise ValueError(f"AUROC definition/score-subset mismatch: {key}")
-    return {"indexes": indexes}
+    assert main_denominator is not None
+    return {"indexes": indexes, "weeks": weeks, "main_denominator": main_denominator}
 
 
 class Renderer:
-    def __init__(self, out: Path, models: list[str], styles: dict, indexes: dict, *, auroc_only: bool = False):
+    def __init__(
+        self,
+        out: Path,
+        models: list[str],
+        styles: dict,
+        indexes: dict,
+        *,
+        reference_model: str,
+        weeks: tuple[int, ...] = WEEKS,
+        main_denominator: tuple[int, int, int] = (0, 0, 0),
+        auroc_only: bool = False,
+    ):
         self.out = out
         self.models = models
         self.styles = styles
         self.indexes = indexes
+        self.reference_model = reference_model
+        self.weeks = weeks
+        self.main_denominator = main_denominator
         self.auroc_only = auroc_only
         self.points: list[dict] = []
         self.exports: list[dict] = []
 
     def axis(self, ax, title: str, *, small: bool = False) -> None:
         ax.set_title(title, loc="left", fontsize=11 if small else 15, fontweight="bold", pad=10)
-        ax.set_xlim(24.7, 37.3)
+        ax.set_xlim(min(self.weeks) - 0.3, max(self.weeks) + 0.3)
         ax.set_ylim(0, 1)
-        ticks = WEEKS[::3] if small else WEEKS
+        ticks = self.weeks[::3] if small else self.weeks
         ax.set_xticks(ticks, [f"<{week}" for week in ticks])
         ax.yaxis.set_major_locator(MultipleLocator(0.2))
         ax.tick_params(labelsize=8 if small else 10, length=3, color="#78808B")
@@ -265,30 +300,30 @@ class Renderer:
         ci: bool = False,
         panel_metric: bool = False,
     ) -> None:
-        rows = [index[(model, week)] for week in WEEKS]
+        rows = [index[(model, week)] for week in self.weeks]
         ys = np.asarray([number(row[metric]) for row in rows], dtype=float)
         style = self.styles[model]
-        is_maia = model == MAIA
+        is_reference = model == self.reference_model
         auc_in_panel = panel_metric and metric == "roc_auc" and not self.auroc_only
         (line,) = ax.plot(
-            WEEKS,
+            self.weeks,
             ys,
             color=style["color"],
             linestyle=style["linestyle"],
-            linewidth=(2.0 if is_maia else 1.8) if panel_metric else style["linewidth"],
+            linewidth=(2.0 if is_reference else 1.8) if panel_metric else style["linewidth"],
             marker="D" if auc_in_panel else "o",
-            markersize=3.1 if panel_metric else (4.2 if is_maia else 2.5),
+            markersize=3.1 if panel_metric else (4.2 if is_reference else 2.5),
             markerfacecolor="white" if auc_in_panel else style["color"],
             markeredgewidth=0.65,
-            alpha=0.68 if auc_in_panel else (1.0 if is_maia else 0.79),
-            zorder=20 if is_maia else 3,
+            alpha=0.68 if auc_in_panel else (1.0 if is_reference else 0.79),
+            zorder=20 if is_reference else 3,
             label=style["label"],
         )
         if ci:
             lows = np.asarray([number(row[f"{metric}_ci_low"]) for row in rows])
             highs = np.asarray([number(row[f"{metric}_ci_high"]) for row in rows])
             ax.fill_between(
-                WEEKS,
+                self.weeks,
                 lows,
                 highs,
                 color=style["color"],
@@ -316,7 +351,10 @@ class Renderer:
             )
 
     def all_models(self, ax, figure: str, panel: str, cohort: str, metric: str, index: dict) -> None:
-        for model in [model for model in self.models if model != MAIA] + [MAIA]:
+        ordered = [model for model in self.models if model != self.reference_model]
+        if self.reference_model in self.models:
+            ordered.append(self.reference_model)
+        for model in ordered:
             self.curve(ax, figure, panel, cohort, model, metric, index)
 
     def legend(self, fig, *, anchor: tuple = (0.5, 0.04), only_auroc: bool = False) -> None:
@@ -353,7 +391,7 @@ class Renderer:
             handletextpad=0.65,
         )
         for label, model in zip(legend.get_texts(), self.models, strict=True):
-            if model == MAIA:
+            if model == self.reference_model:
                 label.set_color(self.styles[model]["color"])
                 label.set_fontweight("bold")
 
@@ -395,15 +433,16 @@ class Renderer:
             self.axis(ax, title)
             self.all_models(ax, name, metric, cohort, metric, index)
         axes[0].set_ylabel("Metric value", fontsize=11)
+        main_n, main_pos, main_neg = self.main_denominator
         title = (
             "Preterm continuous decision support | not-yet-delivered sensitivity"
             if sensitivity
-            else "Preterm continuous decision support | all 23 frozen models"
+            else f"Preterm continuous decision support | all {len(self.models)} frozen models"
         )
         subtitle = (
             "Compatible parsing; changing cohort at each cutoff; AUROC at <37 is undefined (no positives)."
             if sensitivity
-            else "Compatible parsing; fixed internal test cohort: 2,350 cases (113 positive / 2,237 negative) at each cutoff."
+            else f"Compatible parsing; fixed test cohort: {main_n:,} cases ({main_pos:,} positive / {main_neg:,} negative) at each cutoff."
         )
         fig.text(0.055, 0.948, title, fontsize=19, fontweight="bold", color="#182333")
         fig.text(0.055, 0.904, subtitle, fontsize=11.5, color="#4E5B6D")
@@ -448,10 +487,11 @@ class Renderer:
             fontweight="bold",
             color="#182333",
         )
+        main_n = self.main_denominator[0]
         fig.text(
             0.055,
             0.943,
-            "Compatible parsing; fixed 2,350 cases per cutoff; all classification failures remain in the denominator.",
+            f"Compatible parsing; fixed {main_n:,} cases per cutoff; all classification failures remain in the denominator.",
             fontsize=11.5,
             color="#4E5B6D",
         )
@@ -468,11 +508,15 @@ class Renderer:
 
     def model_panels(self) -> None:
         name = "model_panels"
-        fig, axes = plt.subplots(5, 5, figsize=(20, 17))
+        n_models = len(self.models)
+        n_cols = min(5, max(1, n_models))
+        n_rows = math.ceil((n_models + 2) / n_cols)
+        fig, axes = plt.subplots(n_rows, n_cols, figsize=(4.0 * n_cols, 3.4 * n_rows))
+        flat_axes = list(np.ravel(axes))
         fig.subplots_adjust(left=0.04, right=0.985, top=0.91, bottom=0.055, hspace=0.66, wspace=0.25)
         index = self.indexes["main"]
         for offset, model in enumerate(self.models):
-            ax = axes.flat[offset]
+            ax = flat_axes[offset]
             self.axis(ax, f"{offset + 1:02d}  {self.styles[model]['label']}", small=True)
             for metric in ("macro_f1", "roc_auc"):
                 self.curve(ax, name, model, MAIN, model, metric, index, ci=True, panel_metric=True)
@@ -480,46 +524,49 @@ class Renderer:
                 ax.text(
                     0.04, 0.89, "AUROC: NA (no qualified scores)", transform=ax.transAxes, fontsize=8, color="#596678"
                 )
-            if offset % 5 == 0:
+            if offset % n_cols == 0:
                 ax.set_ylabel("Metric value", fontsize=9)
-        for ax in axes.flat[23:]:
+        for ax in flat_axes[n_models:]:
             ax.axis("off")
-        notes = axes.flat[23]
-        handles = [
-            Line2D([], [], color="#475569", marker="o", markersize=5, linewidth=1.8, label="Macro-F1"),
-            Line2D(
-                [],
-                [],
-                color="#475569",
-                marker="D",
-                markersize=5,
-                markerfacecolor="white",
-                linewidth=1.8,
-                alpha=0.68,
-                label="AUROC",
-            ),
-        ]
-        notes.legend(handles=handles, loc="upper left", frameon=False, fontsize=11, handlelength=2.5)
-        notes.text(
-            0.0,
-            0.59,
-            "Shaded bands: frozen patient\nbootstrap 95% confidence intervals.\n\nPanel order follows the frozen\nmodel catalog (no score ranking).",
-            transform=notes.transAxes,
-            fontsize=10,
-            color="#4E5B6D",
-            va="top",
-            linespacing=1.4,
-        )
-        axes.flat[24].text(
-            0.0,
-            0.96,
-            "Fixed cohort: 2,350 cases per cutoff.\n\nAUROC uses observed-score subsets.\nUndefined values remain gaps.\n\nMAIA is shown in red.\nAll y axes span 0 to 1.",
-            transform=axes.flat[24].transAxes,
-            fontsize=10,
-            color="#4E5B6D",
-            va="top",
-            linespacing=1.4,
-        )
+        if len(flat_axes) > n_models:
+            notes = flat_axes[n_models]
+            handles = [
+                Line2D([], [], color="#475569", marker="o", markersize=5, linewidth=1.8, label="Macro-F1"),
+                Line2D(
+                    [],
+                    [],
+                    color="#475569",
+                    marker="D",
+                    markersize=5,
+                    markerfacecolor="white",
+                    linewidth=1.8,
+                    alpha=0.68,
+                    label="AUROC",
+                ),
+            ]
+            notes.legend(handles=handles, loc="upper left", frameon=False, fontsize=11, handlelength=2.5)
+            notes.text(
+                0.0,
+                0.59,
+                "Shaded bands: frozen patient\nbootstrap 95% confidence intervals.\n\nPanel order follows the frozen\nmodel catalog (no score ranking).",
+                transform=notes.transAxes,
+                fontsize=10,
+                color="#4E5B6D",
+                va="top",
+                linespacing=1.4,
+            )
+        if len(flat_axes) > n_models + 1:
+            ref_label = self.styles.get(self.reference_model, {}).get("label", self.reference_model)
+            flat_axes[n_models + 1].text(
+                0.0,
+                0.96,
+                f"Fixed cohort: {self.main_denominator[0]:,} cases per cutoff.\n\nAUROC uses observed-score subsets.\nUndefined values remain gaps.\n\n{ref_label} is shown in red.\nAll y axes span 0 to 1.",
+                transform=flat_axes[n_models + 1].transAxes,
+                fontsize=10,
+                color="#4E5B6D",
+                va="top",
+                linespacing=1.4,
+            )
         fig.text(
             0.04,
             0.968,
@@ -601,10 +648,11 @@ class Renderer:
             if sensitivity
             else "Preterm continuous decision support | AUROC"
         )
+        main_n, main_pos, main_neg = self.main_denominator
         subtitle = (
             "Not-yet-delivered cohort at each cutoff; AUROC at <37 is undefined (no positive cases)."
             if sensitivity
-            else "Fixed internal test cohort: 2,350 cases (113 positive / 2,237 negative) at every cutoff."
+            else f"Fixed test cohort: {main_n:,} cases ({main_pos:,} positive / {main_neg:,} negative) at every cutoff."
         )
         fig.text(0.075, 0.952, title, fontsize=19, fontweight="bold", color="#182333")
         fig.text(0.075, 0.908, subtitle, fontsize=11.5, color="#4E5B6D")
@@ -627,11 +675,15 @@ class Renderer:
 
     def auroc_model_panels(self) -> None:
         name = "auroc_model_panels"
-        fig, axes = plt.subplots(5, 5, figsize=(20, 17))
+        n_models = len(self.models)
+        n_cols = min(5, max(1, n_models))
+        n_rows = math.ceil((n_models + 2) / n_cols)
+        fig, axes = plt.subplots(n_rows, n_cols, figsize=(4.0 * n_cols, 3.4 * n_rows))
+        flat_axes = list(np.ravel(axes))
         fig.subplots_adjust(left=0.04, right=0.985, top=0.91, bottom=0.055, hspace=0.66, wspace=0.25)
         index = self.indexes["main"]
         for offset, model in enumerate(self.models):
-            ax = axes.flat[offset]
+            ax = flat_axes[offset]
             self.axis(ax, f"{offset + 1:02d}  {self.styles[model]['label']}", small=True)
             self.curve(ax, name, model, MAIN, model, "roc_auc", index, ci=True, panel_metric=True)
             if model == "huatuogpt-v-34b":
@@ -644,30 +696,33 @@ class Renderer:
                     color="#596678",
                     linespacing=1.5,
                 )
-            if offset % 5 == 0:
+            if offset % n_cols == 0:
                 ax.set_ylabel("AUROC", fontsize=9)
-        for ax in axes.flat[23:]:
+        for ax in flat_axes[n_models:]:
             ax.axis("off")
-        axes.flat[23].text(
-            0.0,
-            0.96,
-            "Lines: AUROC.\nShaded bands: existing patient\nbootstrap 95% confidence intervals.\n\nPanel order follows the frozen\nmodel catalog (no score ranking).",
-            transform=axes.flat[23].transAxes,
-            fontsize=10,
-            color="#4E5B6D",
-            va="top",
-            linespacing=1.4,
-        )
-        axes.flat[24].text(
-            0.0,
-            0.96,
-            "Fixed cohort: 2,350 cases per cutoff.\n\nAUROC uses observed-score subsets.\nNA values remain gaps.\n\nMAIA is shown in red.\nAll y axes span 0 to 1.",
-            transform=axes.flat[24].transAxes,
-            fontsize=10,
-            color="#4E5B6D",
-            va="top",
-            linespacing=1.4,
-        )
+        if len(flat_axes) > n_models:
+            flat_axes[n_models].text(
+                0.0,
+                0.96,
+                "Lines: AUROC.\nShaded bands: existing patient\nbootstrap 95% confidence intervals.\n\nPanel order follows the frozen\nmodel catalog (no score ranking).",
+                transform=flat_axes[n_models].transAxes,
+                fontsize=10,
+                color="#4E5B6D",
+                va="top",
+                linespacing=1.4,
+            )
+        if len(flat_axes) > n_models + 1:
+            ref_label = self.styles.get(self.reference_model, {}).get("label", self.reference_model)
+            flat_axes[n_models + 1].text(
+                0.0,
+                0.96,
+                f"Fixed cohort: {self.main_denominator[0]:,} cases per cutoff.\n\nAUROC uses observed-score subsets.\nNA values remain gaps.\n\n{ref_label} is shown in red.\nAll y axes span 0 to 1.",
+                transform=flat_axes[n_models + 1].transAxes,
+                fontsize=10,
+                color="#4E5B6D",
+                va="top",
+                linespacing=1.4,
+            )
         fig.text(
             0.04,
             0.968,
@@ -686,7 +741,14 @@ class Renderer:
         self.save(fig, name)
 
 
-def write_readme(out: Path, *, auroc_only: bool = False) -> None:
+def write_readme(
+    out: Path,
+    *,
+    model_count: int,
+    weeks: tuple[int, ...],
+    main_denominator: tuple[int, int, int],
+    auroc_only: bool = False,
+) -> None:
     figures = (
         "- `auroc_overview`: primary AUROC comparison.\n"
         "- `auroc_model_panels`: per-model AUROC with existing 95% confidence intervals.\n"
@@ -699,10 +761,11 @@ def write_readme(out: Path, *, auroc_only: bool = False) -> None:
         "- `score_coverage`: observed-score counts divided by each cohort denominator."
     )
     command_option = " --auroc-only" if auroc_only else ""
+    main_n, main_pos, main_neg = main_denominator
     text = f"""# Continuous preterm decision support
 
-Existing results for 23 frozen models at 13 cutoffs. The primary cohort contains
-2,350 internal-test cases (113 positive, 2,237 negative), using compatible parsing.
+Existing results for {model_count} frozen models at {len(weeks)} cutoffs. The primary cohort contains
+{main_n:,} test cases ({main_pos:,} positive, {main_neg:,} negative), using compatible parsing.
 
 Figures are in `figures/` as PNG, PDF and SVG:
 
@@ -736,7 +799,7 @@ The exported `plot.py` also runs beside `data/` with
     (out / "README.md").write_text(text, encoding="utf-8")
 
 
-def write_coverage_table(out: Path, indexes: dict, models: list[str]) -> None:
+def write_coverage_table(out: Path, indexes: dict, models: list[str], weeks: tuple[int, ...] = WEEKS) -> None:
     fields = (
         "model",
         "cohort",
@@ -754,7 +817,7 @@ def write_coverage_table(out: Path, indexes: dict, models: list[str]) -> None:
     rows = []
     for key in ("main", "sensitivity"):
         for model in models:
-            for week in WEEKS:
+            for week in weeks:
                 row = indexes[key][(model, week)]
                 rows.append(
                     {
@@ -769,7 +832,8 @@ def audit_payload(
     tables: dict, models: list[str], checks: dict, renderer: Renderer, *, auroc_only: bool = False
 ) -> dict:
     indexes = checks["indexes"]
-    point_counts = {}
+    weeks = checks["weeks"]
+    point_counts: dict[str, dict[str, Any]] = {}
     for point in renderer.points:
         key = f"{point['figure']}/{point['panel']}/{point['metric']}"
         counts = point_counts.setdefault(key, {"slots": 0, "finite": 0, "missing": 0, "models": []})
@@ -781,7 +845,7 @@ def audit_payload(
     for key, cohort in (("main", MAIN), ("sensitivity", SENSITIVITY)):
         index = indexes[key]
         per_cutoff = []
-        for week in WEEKS:
+        for week in weeks:
             denominators = {
                 (row["n"], row["positive"], row["negative"]) for (model, b), row in index.items() if b == week
             }
@@ -793,14 +857,14 @@ def audit_payload(
             )
         models_audit = []
         for model in models:
-            rows = [index[(model, week)] for week in WEEKS]
+            rows = [index[(model, week)] for week in weeks]
             models_audit.append(
                 {
                     "model": model,
                     "windows": len(rows),
                     "score_n_by_week": [int(row["score_n"]) for row in rows],
                     "missing_score_by_week": [int(row["missing_score"]) for row in rows],
-                    "missing_auroc_weeks": [week for week, row in zip(WEEKS, rows, strict=True) if not row["roc_auc"]],
+                    "missing_auroc_weeks": [week for week, row in zip(weeks, rows, strict=True) if not row["roc_auc"]],
                     "invalid_positive_by_week": [int(row["invalid_positive"]) for row in rows],
                     "invalid_negative_by_week": [int(row["invalid_negative"]) for row in rows],
                 }
@@ -817,7 +881,7 @@ def audit_payload(
         "generated_at_utc": datetime.now(UTC).isoformat(),
         "models": models,
         "model_count": len(models),
-        "cutoff_exclusive_weeks": list(WEEKS),
+        "cutoff_exclusive_weeks": list(weeks),
         "parse_view": "compatible",
         "y_axis_limits": [0, 1],
         "sources": [{"file": filename, "rows": len(rows)} for filename, rows in tables.items()],
@@ -870,6 +934,11 @@ def main() -> None:
         type=Path,
         default=None,
     )
+    parser.add_argument(
+        "--reference-model",
+        default=None,
+        help="Model identifier highlighted in red (defaults to clinmaia if present, else the first catalog model).",
+    )
     args = parser.parse_args()
     auroc_only = args.auroc_only or (portable and not (script_path.parent / "data" / "overall_metrics.csv").is_file())
     default_out = script_path.parent if portable else args.data_dir.parent / "preterm_curves"
@@ -893,7 +962,15 @@ def main() -> None:
     catalog = tables["model_catalog.csv"]
     models = [row["model"] for row in catalog]
     checks = check_auroc_sources(tables, models) if auroc_only else check_sources(tables, models)
-    styles = model_styles(catalog)
+    if args.reference_model is not None:
+        if args.reference_model not in models:
+            raise ValueError(f"Reference model {args.reference_model!r} is not in model_catalog.csv")
+        reference_model = args.reference_model
+    elif DEFAULT_REFERENCE_MODEL in models:
+        reference_model = DEFAULT_REFERENCE_MODEL
+    else:
+        reference_model = models[0]
+    styles = model_styles(catalog, reference_model=reference_model)
     style_rows = [
         dict(
             row,
@@ -915,20 +992,40 @@ def main() -> None:
             "axes.titleweight": "bold",
         }
     )
-    renderer = Renderer(out, models, styles, checks["indexes"], auroc_only=auroc_only)
+    renderer = Renderer(
+        out,
+        models,
+        styles,
+        checks["indexes"],
+        reference_model=reference_model,
+        weeks=checks["weeks"],
+        main_denominator=checks["main_denominator"],
+        auroc_only=auroc_only,
+    )
     if auroc_only:
         renderer.auroc_overview()
         renderer.auroc_model_panels()
         renderer.auroc_overview(sensitivity=True)
-        write_coverage_table(out, checks["indexes"], models)
-        write_readme(out, auroc_only=True)
+        write_coverage_table(out, checks["indexes"], models, checks["weeks"])
+        write_readme(
+            out,
+            model_count=len(models),
+            weeks=checks["weeks"],
+            main_denominator=checks["main_denominator"],
+            auroc_only=True,
+        )
     else:
         renderer.overview()
         renderer.nine_metrics()
         renderer.model_panels()
         renderer.overview(sensitivity=True)
         renderer.score_coverage()
-        write_readme(out)
+        write_readme(
+            out,
+            model_count=len(models),
+            weeks=checks["weeks"],
+            main_denominator=checks["main_denominator"],
+        )
     write_csv(out / "plot_points.csv", renderer.points, POINT_FIELDS)
     audit = audit_payload(tables, models, checks, renderer, auroc_only=auroc_only)
     for source in audit["sources"]:

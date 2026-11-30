@@ -73,7 +73,7 @@ def training_target(sample: dict[str, Any]) -> str:
         target = english_source_labels(output.strip() if isinstance(output, str) else output)
         if target not in BINARY_LABELS[task]:
             raise ValueError(f"Unsupported binary supervision for {task}")
-        return target
+        return str(target)
     if isinstance(output, str):
         try:
             output = json.loads(output)

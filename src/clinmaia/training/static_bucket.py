@@ -248,7 +248,7 @@ class StaticBucketBatchSampler:
         return next((value for value in self.boundaries if length <= value), self.boundaries[-1])
 
     def _buckets(self) -> dict[int, list[int]]:
-        buckets = {boundary: [] for boundary in self.boundaries}
+        buckets: dict[int, list[int]] = {boundary: [] for boundary in self.boundaries}
         for index, length in enumerate(self.lengths):
             buckets[self._boundary(int(length))].append(index)
         return buckets
@@ -510,7 +510,7 @@ def create_static_bucket_trainer_class(base_trainer: Any, torch_module: Any) -> 
                     flush=True,
                 )
                 return
-            return super()._load_rng_state(checkpoint)
+            super()._load_rng_state(checkpoint)
 
         def _run_epoch(self, model: Any, epoch: int, train_dataloader: Any, *args: Any, **kwargs: Any) -> Any:
             # Accelerate's resume skip wrapper drops the custom loader.set_epoch.

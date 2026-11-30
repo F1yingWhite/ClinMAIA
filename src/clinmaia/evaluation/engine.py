@@ -571,11 +571,13 @@ def chunk_transformers_rows(rows: list[dict[str, Any]], batch_size: int) -> list
 
 
 def messages_to_prompt(processor: Any, messages: list[dict[str, Any]]) -> str:
-    return processor.apply_chat_template(
-        messages,
-        tokenize=False,
-        add_generation_prompt=True,
-        enable_thinking=False,
+    return str(
+        processor.apply_chat_template(
+            messages,
+            tokenize=False,
+            add_generation_prompt=True,
+            enable_thinking=False,
+        )
     )
 
 
@@ -739,7 +741,7 @@ def distributed_world_size() -> int:
 
 def distributed_rank() -> int:
     if dist.is_available() and dist.is_initialized():
-        return dist.get_rank()
+        return int(dist.get_rank())
     return int(os.environ.get("RANK", "0"))
 
 
@@ -1075,16 +1077,25 @@ def build_vllm_sampling_params(
 
 
 def safetensors_load_strategy_for_model(model_path: str) -> str | None:
-    """Force sequential prefetch for active SeaweedFS model snapshots.
+    """Resolve an optional safetensors loading strategy for networked filesystems.
 
-    vLLM auto-detects NFS and Lustre but currently classifies the mounted
-    SeaweedFS FUSE authority as a local filesystem.  Lazy mmap then turns
-    model initialization into high-latency random reads.  Prefetch reads the
-    immutable checkpoint shards into the OS page cache before tensor loading.
+    Set ``CLINMAIA_SAFETENSORS_LOAD_STRATEGY`` (for example ``prefetch``) to force
+    a strategy unconditionally, or set ``CLINMAIA_PREFETCH_PREFIXES`` to a
+    ``os.pathsep``-separated list of mount prefixes that should use sequential
+    ``prefetch`` instead of lazy mmap.
     """
+    explicit = os.environ.get("CLINMAIA_SAFETENSORS_LOAD_STRATEGY", "").strip()
+    if explicit:
+        return explicit
+    prefixes_raw = os.environ.get("CLINMAIA_PREFETCH_PREFIXES", "").strip()
+    if not prefixes_raw:
+        return None
     resolved = Path(model_path).resolve()
-    seaweedfs_root = Path("/mnt/seaweedfs").resolve()
-    return "prefetch" if resolved.is_relative_to(seaweedfs_root) else None
+    for raw_prefix in prefixes_raw.split(os.pathsep):
+        prefix = raw_prefix.strip()
+        if prefix and resolved.is_relative_to(Path(prefix).resolve()):
+            return "prefetch"
+    return None
 
 
 def evaluate_model_vllm(

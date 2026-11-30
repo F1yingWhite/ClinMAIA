@@ -192,7 +192,7 @@ def resolve_resume_checkpoint(output_dir: Path, train_cfg: dict[str, Any], no_au
             latest = get_last_checkpoint(str(output_dir))
             if latest is None:
                 raise FileNotFoundError(f"resume_from_checkpoint=auto but no checkpoint exists in {output_dir}")
-            return latest
+            return cast(str | None, latest)
         checkpoint = resolve_project_path(str(configured))
         if not checkpoint.is_dir():
             raise FileNotFoundError(f"Missing resume checkpoint: {checkpoint}")
@@ -203,7 +203,7 @@ def resolve_resume_checkpoint(output_dir: Path, train_cfg: dict[str, Any], no_au
         return None
 
     latest = get_last_checkpoint(str(output_dir))
-    return latest
+    return cast(str | None, latest)
 
 
 def warm_start_lora_adapter(
@@ -485,7 +485,8 @@ def main(argv: list[str] | None = None) -> None:
         image_cache = preload_image_bytes(
             image_paths,
             workers=int(data_cfg.get("image_preload_workers", 32)),
-            filer_base_url=str(data_cfg.get("seaweed_filer_base_url") or ""),
+            filer_base_url=str(data_cfg.get("filer_base_url") or data_cfg.get("seaweed_filer_base_url") or ""),
+            filer_mount_prefixes=data_cfg.get("filer_mount_prefixes"),
             timeout_seconds=float(data_cfg.get("image_preload_timeout_seconds", 30.0)),
             retries=int(data_cfg.get("image_preload_retries", 3)),
             allow_mount_fallback=bool(data_cfg.get("image_preload_allow_mount_fallback", True)),

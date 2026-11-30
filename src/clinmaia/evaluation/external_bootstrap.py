@@ -33,9 +33,7 @@ from clinmaia.evaluation.study_metrics import parse_output
 METRICS = metric_names(include_ba=True)
 REPLICATES = 1000
 SEED = 20260924
-OURS = "s3-v3-step500"
-GROUPS = (("hefei", "M1-05"), ("nanjing", "M1-05"), ("nanjing", "M4-06"), ("ningxia", "M1-05"))
-SUPPORT = ((1671, 90), (27804, 1067), (462, 97), (1880, 34))
+DEFAULT_REFERENCE_MODEL = "clinmaia"
 
 
 def read(path):
@@ -130,7 +128,7 @@ def write_curves(writer, center, task, scope, model, y, score):
             )
 
 
-def export_workbook(report, records, comparisons):
+def export_workbook(report, records, comparisons, groups):
     book = openpyxl.Workbook()
     first = book.active
     first.title = "Notes"
@@ -141,13 +139,13 @@ def export_workbook(report, records, comparisons):
         "common_scores uses the model set prespecified by score coverage in the original table; results apply only to cases scored by all selected models.",
         "AP is average precision, not trapezoidal PR area. Regression MAPE and retrieval Recall@K do not apply to these binary results.",
         "Degenerate or undefined bootstrap replicates are not assigned fabricated values; valid counts and degeneracy flags are reported for each metric.",
-        "paired_delta computes our model minus each comparator using the same patient resample. Intervals are unadjusted for multiple comparisons and do not establish state of the art.",
+        "paired_delta computes the reference model minus each comparator using the same patient resample. Intervals are unadjusted for multiple comparisons and do not establish state of the art.",
     ):
         first.append([line])
     first.column_dimensions["A"].width = 130
     header = list(records[0])
     expected = []
-    for center in dict.fromkeys(c for c, _ in GROUPS):
+    for center in dict.fromkeys(c for c, _ in groups):
         sheet = book.create_sheet(center)
         sheet.append(header)
         for record in records:
@@ -164,7 +162,7 @@ def export_workbook(report, records, comparisons):
             values = list(row.values())
             paired.append(values)
             expected.append((paired.title, paired.max_row, values))
-    path = report / "full_source_23_models_1000_bootstrap.xlsx"
+    path = report / "external_bootstrap_summary.xlsx"
     book.save(path)
     reread = openpyxl.load_workbook(path, read_only=True, data_only=True)
     checked = 0
@@ -189,12 +187,40 @@ def export_workbook(report, records, comparisons):
     return checked
 
 
+def _historical_model_rows(previous: dict) -> dict[str, dict]:
+    full_source_view = previous["views"]["original_full_source"]
+    if "results" in full_source_view and isinstance(full_source_view["results"], list):
+        entries = full_source_view["results"]
+    else:
+        list_values = [value for value in full_source_view.values() if isinstance(value, list)]
+        if len(list_values) != 1:
+            raise ValueError("Unable to locate historical full-source model results in snapshot")
+        entries = list_values[0]
+    return {r["model"]: r for r in entries}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", required=True, type=Path, help="Admitted complete-source prediction snapshot")
     parser.add_argument("--output-name", required=True, help="Dedicated report and protected output directory name")
     parser.add_argument("--patient-clusters", type=Path, required=True)
     parser.add_argument("--patient-audit", type=Path, required=True)
+    parser.add_argument(
+        "--reference-model",
+        default=DEFAULT_REFERENCE_MODEL,
+        help="Reference model identifier used for paired differences (defaults to clinmaia).",
+    )
+    parser.add_argument(
+        "--expected-support-json",
+        type=Path,
+        default=None,
+        help='Optional JSON object mapping "center/task_id" to [rows, positive] to enforce frozen cohort counts.',
+    )
+    parser.add_argument(
+        "--required-audit-status",
+        default=None,
+        help="Optional exact status required in independent_audit/AUDIT.json; defaults to requiring any PASS_* status.",
+    )
     args = parser.parse_args()
     repository_root = find_repository_root(Path(__file__))
     if Path(args.output_name).name != args.output_name or args.output_name.startswith("."):
@@ -220,12 +246,17 @@ def main():
     source_paths += [Path(__file__).with_name(name) for name in ("binary_metrics.py", "study_metrics.py")]
     source_states = {str(path): state(path) for path in source_paths}
     old = read(snapshot / "RESULTS.json")
-    if read(snapshot / "independent_audit/AUDIT.json")["status"] != "PASS_INDEPENDENT_QWEN72_TRANSPORT_REASSESSMENT":
+    snapshot_audit_status = read(snapshot / "independent_audit/AUDIT.json").get("status")
+    if args.required_audit_status is not None:
+        if snapshot_audit_status != args.required_audit_status:
+            raise ValueError("Input snapshot has not passed its required audit status")
+    elif not isinstance(snapshot_audit_status, str) or not snapshot_audit_status.startswith("PASS_"):
         raise ValueError("Input snapshot has not passed its original audit")
     protocol = read(snapshot / "PROTOCOL.json")
     validate_protocol(protocol, profile=PROFILE)
     patient_audit = read(args.patient_audit)
-    if patient_audit["status"] != "PASS_COMPLETE_SOURCE_LOCAL_PATIENT_BINDING":
+    patient_audit_status = patient_audit.get("status")
+    if not isinstance(patient_audit_status, str) or not patient_audit_status.startswith("PASS_"):
         raise ValueError("Patient binding audit has not passed")
     if (
         Path(patient_audit["mapping"]).resolve() != args.patient_clusters.resolve()
@@ -237,12 +268,21 @@ def main():
     lookup = {key(row): row for row in references}
     patient_rows = list(rows(args.patient_clusters))
     patients = {key(row): row for row in patient_rows}
-    if len(lookup) != len(references) or len(patients) != len(patient_rows) or patients.keys() != lookup.keys():
+    if not references or len(lookup) != len(references) or len(patients) != len(patient_rows) or patients.keys() != lookup.keys():
         raise ValueError("Duplicate or incomplete patient membership")
     if patient_audit["reference_rows"] != len(references) or patient_audit["mapped_rows"] != len(patient_rows):
         raise ValueError("Patient binding audit row counts changed")
     if any(not row.get("patient_key") or not row.get("patient_key_basis") for row in patient_rows):
         raise ValueError("Missing source patient identity; sample IDs must not be substituted")
+    expected_support: dict[tuple[str, str], tuple[int, int]] | None = None
+    if args.expected_support_json is not None:
+        raw_support = read(args.expected_support_json)
+        expected_support = {
+            tuple(group_key.split("/", 1)): (int(vals[0]), int(vals[1])) for group_key, vals in raw_support.items()
+        }
+    groups = sorted({(row["center"], row["task_id"]) for row in references})
+    if expected_support is not None and set(groups) != set(expected_support):
+        raise ValueError("Snapshot centre-task groups differ from expected support manifest")
     predictions = {}
     for row in rows(snapshot / "PREDICTION_SNAPSHOT.jsonl"):
         k = key(row)
@@ -253,15 +293,17 @@ def main():
         if k in table:
             raise ValueError("Duplicate prediction identity")
         table[k] = (parsed(row, protocol), row.get("positive_score"))
-    models = sorted(predictions, key=lambda name: (name != OURS, name))
-    if len(models) != 23 or any(table.keys() != lookup.keys() for table in predictions.values()):
-        raise ValueError("Expected full 23-model frozen prediction matrix")
+    reference_model = args.reference_model
+    models = sorted(predictions, key=lambda name: (name != reference_model, name))
+    if not models or any(table.keys() != lookup.keys() for table in predictions.values()):
+        raise ValueError("Expected complete frozen prediction matrix across all models")
     save(
         private / "PROTOCOL.json",
         {
             "scope": "Complete source historical external evaluation; no outcome-selected subset",
             "replicates": REPLICATES,
             "seed": SEED,
+            "reference_model": reference_model,
             "method": "patient_cluster_percentile_bootstrap",
             "ci_percentiles": [2.5, 97.5],
             "model_comparisons": "paired within full and common scopes",
@@ -289,11 +331,12 @@ def main():
         draws_writer.writerow(["center", "task", "scope", "model", "replicate", *METRICS])
         curve_writer = csv.writer(curve_stream)
         curve_writer.writerow(["center", "task", "scope", "model", "curve", "x", "y", "threshold", "rows", "positive"])
-        for group_index, ((center, task), (n, positive)) in enumerate(zip(GROUPS, SUPPORT, strict=True)):
+        for group_index, (center, task) in enumerate(groups):
             cohort = [r for r in references if r["center"] == center and r["task_id"] == task]
             keys = [key(row) for row in cohort]
             y = np.asarray([int(parse_output(json.dumps(r["answer"]), "prediction", task, protocol)) for r in cohort])
-            if (len(y), int(y.sum())) != (n, positive):
+            n = len(y)
+            if expected_support is not None and (n, int(y.sum())) != expected_support[(center, task)]:
                 raise ValueError("Frozen source support changed")
             patient_keys = np.asarray([patients[k]["patient_key"] for k in keys])
             audited_group = next(
@@ -312,12 +355,9 @@ def main():
             ):
                 raise ValueError("Invalid continuous score")
             previous = next(g for g in old["groups"] if (g["center"], g["task"]) == (center, task))
-            old_rows = {
-                r["model"]: r
-                for r in previous["views"]["original_full_source"]["all23_results_provisional_until_complete"]
-            }
+            old_rows = _historical_model_rows(previous)
             common_models = previous["common_score_models_fixed_from_original_coverage"]
-            common = np.logical_and.reduce([np.isfinite(s[m]) for m in common_models])
+            common = np.logical_and.reduce([np.isfinite(s[m]) for m in common_models]) if common_models else np.zeros(n, dtype=bool)
             scopes = [("full_source", np.ones(n, dtype=bool), models), ("common_scores", common, common_models)]
             for model in models:
                 present = np.isfinite(s[model])
@@ -388,12 +428,12 @@ def main():
                         ),
                         flush=True,
                     )
-                if OURS in chosen_models and scope in ("full_source", "common_scores"):
+                if reference_model in chosen_models and scope in ("full_source", "common_scores"):
                     for model in chosen_models:
-                        if model == OURS:
+                        if model == reference_model:
                             continue
-                        differences = bootstrap_values[OURS] - bootstrap_values[model]
-                        observed = point_values[OURS] - point_values[model]
+                        differences = bootstrap_values[reference_model] - bootstrap_values[model]
+                        observed = point_values[reference_model] - point_values[model]
                         for metric, value, ci in zip(METRICS, native(observed), intervals(differences), strict=True):
                             comparisons.append(
                                 {
@@ -415,17 +455,19 @@ def main():
         ("coverage.csv", coverage),
     ):
         with (report / filename).open("x", newline="", encoding="utf-8-sig") as stream:
-            writer = csv.DictWriter(stream, fieldnames=list(data[0]))
-            writer.writeheader()
-            writer.writerows(data)
-    checked = export_workbook(report, records, comparisons)
+            if data:
+                writer = csv.DictWriter(stream, fieldnames=list(data[0]))
+                writer.writeheader()
+                writer.writerows(data)
+    checked = export_workbook(report, records, comparisons, groups)
     if any(state(path) != original for path, original in source_states.items()):
         raise ValueError("Source changed during computation")
     audit = {
         "status": "PASS_EXTERNAL_HISTORICAL_PATIENT_BOOTSTRAP_EXPORT",
+        "reference_model": reference_model,
         "source_rows": len(references),
         "models": len(models),
-        "groups": len(GROUPS),
+        "groups": len(groups),
         "replicates": REPLICATES,
         "historical_point_values_verified": point_checks,
         "model_scope_rows": len(coverage),
@@ -444,16 +486,16 @@ def main():
     with (report / "README.md").open("x") as stream:
         stream.write(
             "# Historical external results from complete sources: patient-cluster bootstrap\n\n"
-            "There are 31,817 task inputs, four centre-task groups and 23 models. Each group uses 1,000 source-patient cluster resamples and percentile 95% confidence intervals. "
+            f"There are {len(references):,} task inputs, {len(groups)} centre-task groups and {len(models)} models. "
+            f"Each group uses {REPLICATES:,} source-patient cluster resamples and percentile 95% confidence intervals. "
             "All records from each sampled patient remain together; models share draws for paired differences. Patient identities remain protected.\n\n"
             "These tables recalculate existing complete-source results without post hoc exclusion candidates. Cases have already been exposed during research, so this is not a new independent blinded evaluation. "
             "full_source retains all classification failures. Full-cohort AUROC/AP are blank with incomplete scores; available_scores reports conditional results separately. "
             "common_scores uses the model set prespecified by score coverage in the original table and has a different denominator.\n\n"
             "metrics_ci.csv is a long table; bootstrap_replicates.csv retains all metrics for each draw. roc_pr_points.csv contains coordinates and thresholds; "
             "the first ROC threshold, inf, denotes no positive predictions, and the final PR point has no threshold. "
-            "paired_differences_ci.csv reports our model minus comparators without multiplicity correction. Single-class resamples have undefined AUROC; valid replicate counts are reported. "
-            "Degenerate intervals do not establish stability. AP is average precision, not trapezoidal PR area.\n\n"
-            "This batch covers only four retained external groups. Ten-centre coverage, other tasks and public datasets remain separate requirements; this export does not establish completion of that broader objective.\n"
+            "paired_differences_ci.csv reports the reference model minus comparators without multiplicity correction. Single-class resamples have undefined AUROC; valid replicate counts are reported. "
+            "Degenerate intervals do not establish stability. AP is average precision, not trapezoidal PR area.\n"
         )
     print(
         json.dumps(

@@ -14,8 +14,8 @@ def read_records(path: Path, tasks: tuple[str, ...]) -> list[dict]:
         raise ValueError(f"Expected a record array: {path}")
     rows = []
     seen = set()
-    patients = {"train": set(), "validation": set()}
-    partition_pages = {"train": set(), "validation": set()}
+    patients: dict[str, set[str]] = {"train": set(), "validation": set()}
+    partition_pages: dict[str, set[int]] = {"train": set(), "validation": set()}
     counts = {(task, split): 0 for task in tasks for split in patients}
     for index, row in enumerate(source):
         if not isinstance(row, dict):

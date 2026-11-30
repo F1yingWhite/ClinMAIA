@@ -456,7 +456,7 @@ def main(argv: list[str] | None = None):
                 else None,
             )
             y = tr[-1][ids]
-            predictions = []
+            predictions: list[torch.Tensor] = []
             losses = []
             for inputs in (
                 (original, aug) if c["history_dropout"] > 0 or c.get("channel_dropout", 0) > 0 else (original,)

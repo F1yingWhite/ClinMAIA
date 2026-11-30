@@ -6,7 +6,7 @@ import copy
 import importlib
 import inspect
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from clinmaia.models.tokenizer import apply_chat_template, get_tokenizer, text_only_messages
 
@@ -287,7 +287,7 @@ class MultimodalSFTCollator:
             batch["labels"] = labels
             if self.add_token_type_ids and "token_type_ids" not in batch:
                 batch["token_type_ids"] = torch.zeros_like(batch["input_ids"])
-            return batch
+            return cast("dict[str, torch.Tensor]", batch)
 
         texts = [
             self.processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
@@ -326,7 +326,7 @@ class MultimodalSFTCollator:
                 if token_id is not None:
                     labels[labels == token_id] = IGNORE_INDEX
         batch["labels"] = labels
-        return batch
+        return cast("dict[str, torch.Tensor]", batch)
 
     def __call__(self, examples: list[dict[str, Any]]) -> dict[str, torch.Tensor]:
         return self.collate_examples(examples)

@@ -10,8 +10,10 @@ def build_chat_messages(user_text: str, assistant_text: str | None = None):
 
 def render_chat_template(processor, tokenizer, messages, add_generation_prompt: bool) -> str:
     if processor is not None:
-        return processor.apply_chat_template(
-            messages, tokenize=False, add_generation_prompt=add_generation_prompt, enable_thinking=False
+        return str(
+            processor.apply_chat_template(
+                messages, tokenize=False, add_generation_prompt=add_generation_prompt, enable_thinking=False
+            )
         )
     text_messages = []
     for msg in messages:
@@ -19,6 +21,8 @@ def render_chat_template(processor, tokenizer, messages, add_generation_prompt: 
         if isinstance(content, list):
             content = "\n".join(part.get("text", "") for part in content if part.get("type") == "text")
         text_messages.append({"role": msg["role"], "content": content})
-    return tokenizer.apply_chat_template(
-        text_messages, tokenize=False, add_generation_prompt=add_generation_prompt, enable_thinking=False
+    return str(
+        tokenizer.apply_chat_template(
+            text_messages, tokenize=False, add_generation_prompt=add_generation_prompt, enable_thinking=False
+        )
     )

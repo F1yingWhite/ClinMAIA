@@ -56,7 +56,8 @@ data:
   image_preload_timeout_seconds: 30
   image_preload_retries: 3
   image_preload_allow_mount_fallback: true
-  seaweed_filer_base_url: ${CLINMAIA_FILER_BASE_URL:-}
+  filer_base_url: ${CLINMAIA_FILER_BASE_URL:-}
+  filer_mount_prefixes: ${CLINMAIA_FILER_MOUNT_PREFIXES:-}
 peft:
   lora_r: 16
   lora_alpha: 32
