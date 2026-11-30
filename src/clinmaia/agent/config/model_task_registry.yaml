@@ -1,0 +1,1624 @@
+version: '0.1'
+description: 8050 MDT 专科 Agent 直连 8020 模型任务的初版 registry。仅登记 tool_migration_matrix.csv
+  中 future_action=replace 的模型型任务；keep/wrap 任务后续进入 utility registry 或 legacy adapter。
+defaults:
+  service: '8020'
+  method: POST
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+tasks:
+- task_id: time_series_task1
+  task_name: 妊娠期高血压疾病风险与血压控制评估
+  enabled: true
+  service: '8020'
+  endpoint: /predict/time_series_task1
+  method: POST
+  owner_agents:
+  - maternal_medicine
+  - general_obstetrics
+  modality: time_series
+  required_fields:
+  - vitals.blood_pressure OR labs.urine_protein
+  optional_fields:
+  - pregnancy.gestational_age_weeks
+  - labs.platelet
+  - labs.liver_function
+  - labs.renal_function
+  - text.clinical_notes
+  - patient.history
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: high
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 妊娠期高血压疾病风险与血压控制评估模型任务。
+  source_tools:
+  - hdp_risk_and_control_eval
+  task_category: 母胎医学与内科合并症
+- task_id: gdm_ogtt
+  task_name: 妊娠期糖代谢异常、OGTT 与指尖血糖综合评估
+  enabled: true
+  service: '8020'
+  endpoint: /predict/gdm_ogtt
+  method: POST
+  owner_agents:
+  - maternal_medicine
+  - general_obstetrics
+  modality: text
+  required_fields:
+  - labs.ogtt OR labs.glucose OR time_series.glucose
+  optional_fields:
+  - pregnancy.gestational_age_weeks
+  - labs.hba1c
+  - patient.weight
+  - text.clinical_notes
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: medium
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 妊娠期糖代谢异常、OGTT 与指尖血糖综合评估文本模型任务。
+  source_tools:
+  - gdm_ogtt_fingerstick_eval
+  task_category: 母胎医学与内科合并症
+- task_id: time_series_task2
+  task_name: 代谢异常、胰岛素抵抗与治疗方案评估
+  enabled: true
+  service: '8020'
+  endpoint: /predict/time_series_task2
+  method: POST
+  owner_agents:
+  - maternal_medicine
+  - general_obstetrics
+  modality: time_series
+  required_fields:
+  - labs.glucose OR time_series.glucose
+  optional_fields:
+  - patient.weight
+  - pregnancy.gestational_age_weeks
+  - labs.insulin
+  - text.clinical_notes
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: medium
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 代谢异常、胰岛素抵抗与治疗方案评估中的血糖/代谢时序模型任务。
+  source_tools:
+  - metabolic_insulin_resistance_and_therapy_eval
+  task_category: 母胎医学与内科合并症
+- task_id: food_nutrition
+  task_name: 代谢异常、胰岛素抵抗与治疗方案评估
+  enabled: true
+  service: '8020'
+  endpoint: /predict/food_nutrition
+  method: POST
+  owner_agents:
+  - maternal_medicine
+  modality: image
+  required_fields:
+  - images.meal
+  optional_fields:
+  - patient.weight
+  - pregnancy.gestational_age_weeks
+  - labs.insulin
+  - text.clinical_notes
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: medium
+  timeout_ms: 120000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 代谢评估中的饮食图片营养估计影像模型任务。
+  source_tools:
+  - metabolic_insulin_resistance_and_therapy_eval
+  task_category: 母胎医学与内科合并症
+- task_id: immune_infection
+  task_name: 血清学感染筛查与自身免疫病可能性判断
+  enabled: true
+  service: '8020'
+  endpoint: /predict/immune_infection
+  method: POST
+  owner_agents:
+  - maternal_medicine
+  - general_obstetrics
+  modality: text
+  required_fields:
+  - labs.infection OR labs.autoimmune OR labs.inflammation
+  optional_fields:
+  - pregnancy.gestational_age_weeks
+  - reports.lab
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: high
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 血清学感染筛查与自身免疫病可能性判断文本模型任务。
+  source_tools:
+  - serology_infection_autoimmune_eva
+  task_category: 母胎医学与内科合并症
+- task_id: maternal_thrombosis
+  task_name: 母体血栓风险评估
+  enabled: true
+  service: '8020'
+  endpoint: /predict/maternal_thrombosis
+  method: POST
+  owner_agents:
+  - maternal_medicine
+  - general_obstetrics
+  - fetal_medicine
+  modality: text
+  required_fields:
+  - labs.coagulation OR patient.history
+  optional_fields:
+  - pregnancy.gestational_age_weeks
+  - delivery
+  - images.vascular
+  - text.clinical_notes
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: high
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 母体血栓风险评估文本模型任务。
+  source_tools:
+  - thrombosis_caprini_eval
+  task_category: 母胎医学与内科合并症
+- task_id: fetal_ultrasound
+  task_name: 早孕风险、激素指标与超声影像综合评估
+  enabled: true
+  service: '8020'
+  endpoint: /predict/fetal_ultrasound
+  method: POST
+  owner_agents:
+  - fetal_medicine
+  - general_obstetrics
+  modality: image
+  required_fields:
+  - images.ultrasound
+  optional_fields:
+  - pregnancy.gestational_age_weeks
+  - labs.hcg
+  - labs.progesterone
+  - labs.estradiol
+  - text.clinical_notes
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: high
+  timeout_ms: 120000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 早孕风险与胎儿超声形态异常识别共用的超声影像模型任务。
+  source_tools:
+  - assess_early_pregnancy_risk_and_ultrasound
+  - assess_fetal_morphology_from_ultrasound
+  task_category: 母胎医学与内科合并症
+- task_id: localize_fetal_region_ellipse
+  task_name: 胎儿区域椭圆定位
+  enabled: true
+  service: '8020'
+  endpoint: /predict/fetal_ellipse
+  method: POST
+  owner_agents:
+  - fetal_medicine
+  - general_obstetrics
+  modality: image
+  required_fields:
+  - ultrasound_image_url
+  optional_fields:
+  - patient_id
+  input_schema:
+    ultrasound_image_url: string
+    patient_id: string | null
+  output_schema:
+    tool_name: localize_fetal_region_ellipse
+    representation: fitted_ellipse
+    coordinate_space: image_pixels
+    ellipse:
+      cx: float
+      cy: float
+      major_axis: float
+      minor_axis: float
+      angle: float
+  clinical_impact: medium
+  timeout_ms: 120000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 根据胎儿超声图像，以像素坐标椭圆定位主要胎儿区域；不输出像素级分割掩膜。
+  task_category: 产前影像与遗传
+- task_id: neonatal_feeding
+  task_name: 哺乳姿势评分与母乳喂养自我效能评估
+  enabled: true
+  service: '8020'
+  endpoint: /predict/neonatal_feeding
+  method: POST
+  owner_agents:
+  - neonatology
+  - general_obstetrics
+  modality: text
+  required_fields:
+  - postpartum.breastfeeding
+  optional_fields:
+  - neonate
+  - drugs
+  - text.clinical_notes
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: medium
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 哺乳姿势评分与母乳喂养自我效能评估文本模型任务。
+  source_tools:
+  - breastfeeding_latch_bses_eval
+  task_category: 新生儿与生命周期
+- task_id: placenta_mri
+  task_name: 胎儿 MRI 形态异常识别与分析
+  enabled: true
+  service: '8020'
+  endpoint: /predict/placenta_mri
+  method: POST
+  owner_agents:
+  - fetal_medicine
+  - general_obstetrics
+  modality: image
+  required_fields:
+  - images.mri
+  optional_fields:
+  - pregnancy.gestational_age_weeks
+  - text.clinical_notes
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: high
+  timeout_ms: 120000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 胎儿 MRI 形态异常识别与分析影像模型任务。
+  source_tools:
+  - assess_fetal_morphology_abnormality_from_mri
+  task_category: 胎儿医学和宫内诊断
+- task_id: time_series_task3
+  task_name: 胎儿生长趋势预测与体重大小筛查
+  enabled: true
+  service: '8020'
+  endpoint: /predict/time_series_task3
+  method: POST
+  owner_agents:
+  - fetal_medicine
+  - maternal_medicine
+  - general_obstetrics
+  modality: time_series
+  required_fields:
+  - time_series.fetal_growth OR time_series.sequence
+  optional_fields:
+  - pregnancy.gestational_age_weeks
+  - images.ultrasound
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: medium
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 胎儿生长趋势预测与体重大小筛查时序模型任务。
+  source_tools:
+  - assess_fetal_growth_and_size_screening
+  task_category: 胎儿医学和宫内诊断
+- task_id: fetal_plane
+  task_name: 超声影像胎盘植入风险评估
+  enabled: true
+  service: '8020'
+  endpoint: /predict/fetal_plane
+  method: POST
+  owner_agents:
+  - fetal_medicine
+  - general_obstetrics
+  modality: image
+  required_fields:
+  - images.ultrasound
+  optional_fields:
+  - pregnancy.gestational_age_weeks
+  - text.clinical_notes
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: high
+  timeout_ms: 120000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 胎盘植入风险相关超声切面/影像识别模型任务。
+  source_tools:
+  - assess_placental_implementation_risk_from_ultrasound
+  task_category: 宫内环境与附属物
+- task_id: measure_fetal_head_circumference
+  task_name: 胎儿头围超声自动测量与结果解读
+  enabled: true
+  service: '8020'
+  endpoint: /predict/measure_fetal_head_circumference
+  method: POST
+  owner_agents:
+  - fetal_medicine
+  modality: image
+  required_fields:
+  - images.ultrasound OR images.ultrasound_dicom OR images.ultrasound_dicom_series
+  optional_fields:
+  - images.annotation
+  - measurements.pixel_size_mm
+  - pregnancy.gestational_age_weeks
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: medium
+  timeout_ms: 120000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 胎儿头围超声自动测量影像模型任务。
+  source_tools:
+  - measure_fetal_head_circumference_from_ultrasound
+  task_category: 胎儿医学和宫内诊断
+- task_id: time_series_task4
+  task_name: 脐动脉血流预测与脐带异常识别
+  enabled: true
+  service: '8020'
+  endpoint: /predict/time_series_task4
+  method: POST
+  owner_agents:
+  - fetal_medicine
+  - general_obstetrics
+  modality: time_series
+  required_fields:
+  - time_series.umbilical_artery OR time_series.sequence
+  optional_fields:
+  - pregnancy.gestational_age_weeks
+  - text.clinical_notes
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: high
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 脐动脉血流预测与脐带异常识别时序模型任务。
+  source_tools:
+  - predict_umbilical_artery_flow_and_detect_cord_abnormality
+  task_category: 宫内环境与附属物
+- task_id: delivery_outcome
+  task_name: 分娩结局预测
+  enabled: true
+  service: '8020'
+  endpoint: /predict/delivery_outcome
+  method: POST
+  owner_agents:
+  - general_obstetrics
+  modality: text
+  required_fields:
+  - delivery OR time_series.cervical_dilation
+  optional_fields:
+  - pregnancy.gestational_age_weeks
+  - vitals
+  - ctg
+  - text.clinical_notes
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: high
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 分娩结局预测文本模型任务。
+  source_tools:
+  - delivery_outcome_eval
+  task_category: 产程决策与产房急救
+- task_id: time_series_task5
+  task_name: 胎心监护分类与胎儿状态评估
+  enabled: true
+  service: '8020'
+  endpoint: /predict/time_series_task5
+  method: POST
+  owner_agents:
+  - general_obstetrics
+  - fetal_medicine
+  modality: time_series
+  required_fields:
+  - time_series.ctg OR ctg
+  optional_fields:
+  - pregnancy.gestational_age_weeks
+  - delivery.events
+  - text.clinical_notes
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: high
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 胎心监护分类与胎儿状态评估时序模型任务。
+  source_tools:
+  - classify_cardiotocography_and_assess_fetal_status
+  task_category: 产程决策与产房急救
+- task_id: time_series_task6
+  task_name: 胎儿酸中毒风险与缺氧耐受极限预测
+  enabled: true
+  service: '8020'
+  endpoint: /predict/time_series_task6
+  method: POST
+  owner_agents:
+  - general_obstetrics
+  - fetal_medicine
+  modality: time_series
+  required_fields:
+  - time_series.ctg OR ctg
+  optional_fields:
+  - vitals
+  - delivery.events
+  - pregnancy.gestational_age_weeks
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: high
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 胎儿酸中毒风险与缺氧耐受极限预测时序模型任务。
+  source_tools:
+  - predict_fetal_acidosis_and_hypoxia_tolerance_limit
+  task_category: 产程决策与产房急救
+- task_id: time_series_task7
+  task_name: 基于宫口扩张轨迹的分娩方式预测
+  enabled: true
+  service: '8020'
+  endpoint: /predict/time_series_task7
+  method: POST
+  owner_agents:
+  - general_obstetrics
+  modality: time_series
+  required_fields:
+  - time_series.cervical_dilation
+  optional_fields:
+  - delivery
+  - pregnancy.gestational_age_weeks
+  - patient.history
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: high
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 基于宫口扩张轨迹的分娩方式预测时序模型任务。
+  source_tools:
+  - predict_delivery_mode_from_cervical_dilation_trajectory
+  task_category: 产程决策与产房急救
+- task_id: pph_classification
+  task_name: 产后出血量分级与风险提示
+  enabled: true
+  service: '8020'
+  endpoint: /predict/pph_classification
+  method: POST
+  owner_agents:
+  - general_obstetrics
+  - maternal_medicine
+  modality: text
+  required_fields:
+  - delivery.bleeding OR postpartum.bleeding OR time_series.bleeding
+  optional_fields:
+  - vitals
+  - labs.hemoglobin
+  - delivery
+  - text.clinical_notes
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: high
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 产后出血量分级与风险提示文本模型任务。
+  source_tools:
+  - postpartum_bleeding_eval
+  task_category: 产程决策与产房急救
+- task_id: time_series_task8
+  task_name: 出血休克代偿状态与输血必要性评估
+  enabled: true
+  service: '8020'
+  endpoint: /predict/time_series_task8
+  method: POST
+  owner_agents:
+  - general_obstetrics
+  - maternal_medicine
+  modality: time_series
+  required_fields:
+  - time_series.bleeding OR delivery.bleeding OR postpartum.bleeding
+  optional_fields:
+  - vitals
+  - labs.hemoglobin
+  - pregnancy.gestational_age_weeks
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: high
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 出血休克代偿状态与输血必要性评估时序模型任务。
+  source_tools:
+  - assess_shock_compensation_and_transfusion_necessity
+  task_category: 产程决策与产房急救
+- task_id: cervical_type
+  task_name: 宫颈形态超声早产风险评估
+  enabled: true
+  service: '8020'
+  endpoint: /predict/cervical_type
+  method: POST
+  owner_agents:
+  - general_obstetrics
+  - fetal_medicine
+  modality: image
+  required_fields:
+  - images.cervical_ultrasound OR images.ultrasound
+  optional_fields:
+  - pregnancy.gestational_age_weeks
+  - text.clinical_notes
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: medium
+  timeout_ms: 120000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 宫颈形态超声早产风险评估影像模型任务。
+  source_tools:
+  - assess_preterm_risk_from_cervical_morphology
+  task_category: 宫内环境与附属物
+- task_id: time_series_task9
+  task_name: 基于胎心监护的出生评分与窒息风险预测
+  enabled: true
+  service: '8020'
+  endpoint: /predict/time_series_task9
+  method: POST
+  owner_agents:
+  - neonatology
+  - general_obstetrics
+  modality: time_series
+  required_fields:
+  - time_series.ctg OR ctg
+  optional_fields:
+  - delivery
+  - neonate
+  - pregnancy.gestational_age_weeks
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: high
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 基于胎心监护的出生评分与窒息风险预测时序模型任务。
+  source_tools:
+  - predict_birth_score_and_asphyxia_risk_from_ctg
+  task_category: 产程决策与产房急救
+- task_id: time_series_task10
+  task_name: 围产期生命体征时序的新生儿窒息风险评估
+  enabled: true
+  service: '8020'
+  endpoint: /predict/time_series_task10
+  method: POST
+  owner_agents:
+  - neonatology
+  - general_obstetrics
+  - maternal_medicine
+  modality: time_series
+  required_fields:
+  - time_series.vitals OR vitals
+  optional_fields:
+  - neonate
+  - delivery
+  - pregnancy.gestational_age_weeks
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: high
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 围产期生命体征时序的新生儿窒息风险评估模型任务。
+  source_tools:
+  - assess_asphyxia_risk_from_perinatal_vital_signs
+  task_category: 新生儿与生命周期
+- task_id: time_series_task11
+  task_name: 新生儿黄疸和呼吸窘迫筛查及护理指导
+  enabled: true
+  service: '8020'
+  endpoint: /predict/time_series_task11
+  method: POST
+  owner_agents:
+  - neonatology
+  modality: time_series
+  required_fields:
+  - neonate.bilirubin OR time_series.neonatal_bilirubin
+  optional_fields:
+  - patient.blood_type
+  - neonate.blood_type_abo
+  - postpartum
+  - text.clinical_notes
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: high
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 新生儿黄疸和呼吸窘迫筛查时序模型任务。
+  source_tools:
+  - screen_neonatal_jaundice_and_respiratory_distress_and_provide_nursing_guidance
+  task_category: 新生儿与生命周期
+- task_id: fundus_conditions
+  task_name: 新生儿黄疸筛查眼底影像条件判断
+  enabled: true
+  service: '8020'
+  endpoint: /predict/fundus_conditions
+  method: POST
+  owner_agents:
+  - maternal_medicine
+  modality: image
+  required_fields:
+  - images.fundus
+  optional_fields:
+  - neonate.bilirubin
+  - patient.blood_type
+  - neonate.blood_type_abo
+  - text.clinical_notes
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: medium
+  timeout_ms: 120000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 新生儿黄疸筛查中眼底影像条件判断模型任务。
+  source_tools:
+  - screen_neonatal_jaundice_and_respiratory_distress_and_provide_nursing_guidance
+  task_category: 新生儿与生命周期
+- task_id: time_series_task12
+  task_name: 新生儿出生后生长监测与管理建议
+  enabled: true
+  service: '8020'
+  endpoint: /predict/time_series_task12
+  method: POST
+  owner_agents:
+  - neonatology
+  modality: time_series
+  required_fields:
+  - neonate.growth OR time_series.neonatal_growth
+  optional_fields:
+  - neonate.sex
+  - neonate.birth_weight
+  - patient.country
+  input_schema:
+    payload: dict
+    case_context: dict | null
+    artifacts: list[dict] | null
+  output_schema:
+    status: success | failed | skipped
+    result: dict | null
+    confidence: float | null
+    missing_fields: list[str]
+    error: str | null
+    latency_ms: int | null
+  clinical_impact: medium
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 新生儿出生后生长监测与管理建议时序模型任务。
+  source_tools:
+  - postnatal_growth_monitoring_and_management
+  task_category: 新生儿与生命周期
+- task_id: task8_1_lactation_labels
+  task_name: 泌乳管理标签抽取
+  enabled: true
+  service: 8020
+  endpoint: /predict/task8_1_lactation_labels
+  method: POST
+  owner_agents:
+  - neonatology
+  - general_obstetrics
+  modality: text
+  required_fields:
+  - input_text OR input_data
+  clinical_impact: medium
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 8.1 泌乳管理标签模型任务。
+  source_tools:
+  - task8_1_lactation_labels
+  task_category: 新生儿与产后管理
+- task_id: task8_1_preterm_gut_labels
+  task_name: 早产儿喂养与肠道微生态标签抽取
+  enabled: true
+  service: 8020
+  endpoint: /predict/task8_1_preterm_gut_labels
+  method: POST
+  owner_agents:
+  - neonatology
+  - general_obstetrics
+  modality: text
+  required_fields:
+  - input_text OR input_data
+  clinical_impact: medium
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 8.2 早产儿喂养与肠道微生态标签模型任务。
+  source_tools:
+  - task8_1_preterm_gut_labels
+  task_category: 新生儿与生命早期
+- task_id: task8_1_neonatal_feeding_labels
+  task_name: 新生儿喂养标签抽取
+  enabled: true
+  service: 8020
+  endpoint: /predict/task8_1_neonatal_feeding_labels
+  method: POST
+  owner_agents:
+  - neonatology
+  - general_obstetrics
+  modality: text
+  required_fields:
+  - input_text OR input_data
+  clinical_impact: medium
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 新生儿喂养相关标签模型任务。
+  source_tools:
+  - task8_1_neonatal_feeding_labels
+  task_category: 新生儿与生命早期
+- task_id: task8_2_lactation_risk_level
+  task_name: 哺乳期用药风险等级
+  enabled: true
+  service: 8020
+  endpoint: /predict/task8_2_lactation_risk_level
+  method: POST
+  owner_agents:
+  - neonatology
+  - maternal_medicine
+  modality: text
+  required_fields:
+  - input_text OR input_data
+  clinical_impact: medium
+  timeout_ms: 90000
+  retry:
+    max_attempts: 1
+    backoff_ms: 1000
+  fallback_policy: skip_and_report
+  description: 8.1/8.2 哺乳期用药风险等级模型任务。
+  source_tools:
+  - task8_2_lactation_risk_level
+  task_category: 新生儿与产后管理
+- task_id: genetic_wes_risk
+  task_name: WES/VCF 胎儿单基因病风险解读
+  enabled: true
+  service: 8020
+  endpoint: /predict/genetic_wes_risk
+  method: POST
+  owner_agents:
+  - fetal_medicine
+  modality: genetics
+  required_fields:
+  - candidates OR report_text
+  optional_fields:
+  - case_id
+  - phenotypes
+  - genome_build
+  input_schema:
+    case_id: string
+    candidates: list[dict]
+    phenotypes: list[string]
+    genome_build: string
+    report_text: string
+  clinical_impact: high
+  timeout_ms: 180000
+  fallback_policy: skip_and_report
+  description: 使用 Task 10 Safe-RAG LoRA 解读 WES 或 VCF 候选变异。
+  source_tools:
+  - genetic_wes_risk
+  task_category: 胎儿医学和遗传诊断
+- task_id: genetic_nipt_risk
+  task_name: NIPT/NIPT-PLUS 染色体筛查风险解读
+  enabled: true
+  service: 8020
+  endpoint: /predict/genetic_nipt_risk
+  method: POST
+  owner_agents:
+  - fetal_medicine
+  modality: genetics
+  required_fields:
+  - observations OR report_text
+  optional_fields:
+  - event_id
+  - gestational_age
+  - fetal_fraction
+  input_schema:
+    event_id: string
+    observations: list[dict]
+    gestational_age: number_or_string
+    fetal_fraction: number
+    report_text: string
+  clinical_impact: high
+  timeout_ms: 180000
+  fallback_policy: skip_and_report
+  description: 使用 Task 11 Safe-RAG LoRA 解读 NIPT 原始观测指标。
+  source_tools:
+  - genetic_nipt_risk
+  task_category: 胎儿医学和遗传诊断
+- task_id: genetic_cnv_risk
+  task_name: CMA/CNV 拷贝数变异风险解读
+  enabled: true
+  service: 8020
+  endpoint: /predict/genetic_cnv_risk
+  method: POST
+  owner_agents:
+  - fetal_medicine
+  modality: genetics
+  required_fields:
+  - cnv_findings OR report_text
+  optional_fields:
+  - case_id
+  - phenotypes
+  - genome_build
+  input_schema:
+    case_id: string
+    cnv_findings: list[dict]
+    phenotypes: list[string]
+    genome_build: string
+    report_text: string
+  clinical_impact: high
+  timeout_ms: 180000
+  fallback_policy: skip_and_report
+  description: 使用 Task 12 Safe-RAG LoRA 解读 CMA 或 CNV 区间。
+  source_tools:
+  - genetic_cnv_risk
+  task_category: 胎儿医学和遗传诊断
+- task_id: predict_m1_03
+  task_name: 早发型子痫前期及新发妊娠期高血压预测
+  enabled: true
+  service: 8050_prediction
+  endpoint: http://127.0.0.1:8051/predictions/M1-03
+  owner_agents:
+  - maternal_medicine
+  modality: multimodal_prediction
+  required_fields:
+  - input
+  optional_fields:
+  - images
+  - input_refs
+  input_schema:
+    input:
+      patient_input: 去标签病例输入；病史、血压序列/摘要、尿蛋白及检验，保留实际提供的值和单位
+      input_window: 任务提供的开始/截止窗口；end_time_exclusive采用严格早于规则
+    images: array of verified local image paths
+  output_schema:
+    type: object
+    properties:
+      early_onset_preeclampsia:
+        type: boolean
+      incident_gestational_hypertension:
+        type: boolean
+    required:
+    - early_onset_preeclampsia
+    - incident_gestational_hypertension
+    additionalProperties: false
+  clinical_impact: high
+  timeout_ms: 1200000
+  retry:
+    max_attempts: 1
+  description: M1-03；原生任务快照输入；仅预测时使用科室LoRA。
+  source_tools:
+  - predict_m1_03
+  - M1-03
+- task_id: predict_m1_05
+  task_name: 37周前自发性早产预测
+  enabled: true
+  service: 8050_prediction
+  endpoint: http://127.0.0.1:8051/predictions/M1-05
+  owner_agents:
+  - general_obstetrics
+  modality: multimodal_prediction
+  required_fields:
+  - input
+  optional_fields:
+  - images
+  - input_refs
+  input_schema:
+    input:
+      demographics: 年龄、孕产史等输入时点可知资料
+      prediction_point: at_or_before_28_completed_gestational_weeks
+      prenatal_snapshot: 原任务快照，包含records及输入可用性说明；保留孕周、检查名称、值、单位和缺失信息
+    images: array of verified local image paths
+  output_schema:
+    type: object
+    properties:
+      prediction:
+        type: string
+        enum:
+        - 'yes'
+        - 'no'
+      confidence:
+        type: integer
+        minimum: 0
+        maximum: 100
+    required:
+    - prediction
+    - confidence
+    additionalProperties: false
+  clinical_impact: high
+  timeout_ms: 1200000
+  retry:
+    max_attempts: 1
+  description: M1-05；原生任务快照输入；仅预测时使用科室LoRA。
+  source_tools:
+  - predict_m1_05
+  - M1-05
+- task_id: predict_m2_09
+  task_name: 胎儿结构异常及相关预测
+  enabled: true
+  service: 8050_prediction
+  endpoint: http://127.0.0.1:8051/predictions/M2-09
+  owner_agents:
+  - fetal_medicine
+  modality: multimodal_prediction
+  required_fields:
+  - input
+  optional_fields:
+  - images
+  - input_refs
+  input_schema:
+    input:
+      case_id: 去标识化快照ID
+      input_window: 预测截止信息
+      patient_input: 产前影像/遗传/病史/检验及既有证据ID；实际图像走图像输入而非文字编码
+    images: array of verified local image paths
+  output_schema:
+    type: object
+    properties:
+      structural_abnormality_status:
+        type: string
+        enum:
+        - normal
+        - suspicious
+        - definite
+        - insufficient_image
+      affected_organ_systems:
+        type: array
+        items:
+          type: string
+      specific_anomalies:
+        type: array
+        items:
+          type: object
+          properties:
+            name:
+              type: string
+            certainty:
+              type: string
+              enum:
+              - suspected
+              - documented
+            evidence_refs:
+              type: array
+              items:
+                type: string
+          required:
+          - name
+          - certainty
+          - evidence_refs
+          additionalProperties: false
+      prognosis_risk:
+        type: string
+        enum:
+        - low
+        - moderate
+        - high
+      recommend_continue_pregnancy:
+        type: string
+        enum:
+        - 'yes'
+        - 'no'
+      confidence:
+        type: integer
+        minimum: 0
+        maximum: 100
+      key_evidence:
+        type: array
+        items:
+          type:
+          - string
+          - object
+    required:
+    - structural_abnormality_status
+    - affected_organ_systems
+    - specific_anomalies
+    - prognosis_risk
+    - recommend_continue_pregnancy
+    - confidence
+    - key_evidence
+    additionalProperties: false
+  clinical_impact: high
+  timeout_ms: 1200000
+  retry:
+    max_attempts: 1
+  description: M2-09；原生任务快照输入；仅预测时使用科室LoRA。
+  source_tools:
+  - predict_m2_09
+  - M2-09
+  - predict_m2_10
+  - M2-10
+- task_id: predict_m3_04
+  task_name: 胎儿生长指标及生长轨迹预测
+  enabled: true
+  service: 8050_prediction
+  endpoint: http://127.0.0.1:8051/predictions/M3-04
+  owner_agents:
+  - fetal_medicine
+  modality: multimodal_prediction
+  required_fields:
+  - input
+  optional_fields:
+  - images
+  - input_refs
+  input_schema:
+    input:
+      patientInfo: 同一妊娠/胎儿的去标识化关联及提供的基本信息
+      predictionCutoff: 截止时点、孕周和forecastHorizonDays
+      events: 按时序的实际超声测量、单位、已有Z分数/百分位、EFW；不含下一次真实结果
+    images: array of verified local image paths
+  output_schema:
+    type: object
+    properties:
+      bpd_percentile:
+        type:
+        - number
+        - 'null'
+        minimum: 0
+        maximum: 100
+      hc_percentile:
+        type:
+        - number
+        - 'null'
+        minimum: 0
+        maximum: 100
+      ac_percentile:
+        type:
+        - number
+        - 'null'
+        minimum: 0
+        maximum: 100
+      fl_percentile:
+        type:
+        - number
+        - 'null'
+        minimum: 0
+        maximum: 100
+      efw_g:
+        type:
+        - number
+        - 'null'
+        exclusiveMinimum: 0
+      efw_percentile:
+        type:
+        - number
+        - 'null'
+        minimum: 0
+        maximum: 100
+      growth_category:
+        type:
+        - string
+        - 'null'
+        enum:
+        - lt10
+        - 10to90
+        - gt90
+        - null
+      unable_to_predict:
+        type: boolean
+      overall_confidence:
+        type: integer
+        minimum: 0
+        maximum: 100
+      key_evidence:
+        type: array
+        items:
+          type: object
+          properties:
+            evidence_ref:
+              type: string
+            fact:
+              type: string
+          required:
+          - evidence_ref
+          - fact
+          additionalProperties: false
+    required:
+    - bpd_percentile
+    - hc_percentile
+    - ac_percentile
+    - fl_percentile
+    - efw_g
+    - efw_percentile
+    - growth_category
+    - unable_to_predict
+    - overall_confidence
+    - key_evidence
+    additionalProperties: false
+  clinical_impact: high
+  timeout_ms: 1200000
+  retry:
+    max_attempts: 1
+  description: M3-04；原生任务快照输入；仅预测时使用科室LoRA。
+  source_tools:
+  - predict_m3_04
+  - M3-04
+  - predict_m3_05
+  - M3-05
+- task_id: predict_m4_02
+  task_name: 剖宫产后阴道分娩成功预测
+  enabled: true
+  service: 8050_prediction
+  endpoint: http://127.0.0.1:8051/predictions/M4-02
+  owner_agents:
+  - general_obstetrics
+  modality: multimodal_prediction
+  required_fields:
+  - input
+  optional_fields:
+  - images
+  - input_refs
+  input_schema:
+    input:
+      prior_cesarean: 必须属于既往剖宫产任务适用人群
+      prior_cs_evidence_fields: 次数、切口类型、间隔、既往阴道分娩/VBAC及缺失项
+      current_pregnancy: 妊娠合并症、胎位等
+      timeline_records: 预测时点前检查记录
+      labor_assessment: 已知Bishop评分/产程资料；不得补造
+      ultrasound: 预测时点前胎儿测量和估重
+    images: array of verified local image paths
+  output_schema:
+    type: object
+    properties:
+      prediction:
+        type: string
+        enum:
+        - 'yes'
+        - 'no'
+      confidence:
+        type: integer
+        minimum: 0
+        maximum: 100
+    required:
+    - prediction
+    - confidence
+    additionalProperties: false
+  clinical_impact: high
+  timeout_ms: 1200000
+  retry:
+    max_attempts: 1
+  description: M4-02；原生任务快照输入；仅预测时使用科室LoRA。
+  source_tools:
+  - predict_m4_02
+  - M4-02
+- task_id: predict_m4_06
+  task_name: 术中失血量严格大于1000mL预测
+  enabled: true
+  service: 8050_prediction
+  endpoint: http://127.0.0.1:8051/predictions/M4-06
+  owner_agents:
+  - general_obstetrics
+  modality: multimodal_prediction
+  required_fields:
+  - input
+  optional_fields:
+  - images
+  - input_refs
+  input_schema:
+    input:
+      prediction_point: preoperative
+      basic_info: 术前已知基本信息/产科史
+      preoperative_placenta_assessment: 已知胎盘评估
+      preoperative_labs: 术前可见检验
+      imaging_reports: 按相对时间排列的术前影像报告
+      available_media: 可选实际影像引用，经支持多模态的接口传递
+    images: array of verified local image paths
+  output_schema:
+    type: object
+    properties:
+      prediction:
+        type: string
+        enum:
+        - 'yes'
+        - 'no'
+      confidence:
+        type: integer
+        minimum: 0
+        maximum: 100
+    required:
+    - prediction
+    - confidence
+    additionalProperties: false
+  clinical_impact: high
+  timeout_ms: 1200000
+  retry:
+    max_attempts: 1
+  description: M4-06；原生任务快照输入；仅预测时使用科室LoRA。
+  source_tools:
+  - predict_m4_06
+  - M4-06
+- task_id: predict_m5_03
+  task_name: 新生儿窒息、PPV及出生后指标预测
+  enabled: true
+  service: 8050_prediction
+  endpoint: http://127.0.0.1:8051/predictions/M5-03
+  owner_agents:
+  - neonatology
+  modality: multimodal_prediction
+  required_fields:
+  - input
+  optional_fields:
+  - images
+  - input_refs
+  input_schema:
+    input:
+      request_id: 请求ID
+      templates: M5-03固定问题和fixed6字段Schema
+      contexts: prenatal_inputs及原始预测锚点
+      items: question_id/template_ref/context_ref/answer_model=self
+      media_order: 与原生图像输入顺序一致；训练说明每图64 image tokens
+    images: array of verified local image paths
+  output_schema:
+    type: object
+    properties:
+      request_id:
+        type: string
+      replies:
+        type: array
+        items:
+          type: object
+          properties:
+            question_id:
+              type: string
+            question:
+              type: string
+            answer:
+              type: object
+              properties:
+                apgar_1m:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                  maximum: 10
+                apgar_5m:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                  maximum: 10
+                apgar_10m:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                  maximum: 10
+                asphyxia:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - positive
+                  - negative
+                  - null
+                positive_pressure_ventilation:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - positive
+                  - negative
+                  - null
+                postbirth_first_blood_gas_ph:
+                  type:
+                  - number
+                  - 'null'
+                  minimum: 6.5
+                  maximum: 8.0
+              required:
+              - apgar_1m
+              - apgar_5m
+              - apgar_10m
+              - asphyxia
+              - positive_pressure_ventilation
+              - postbirth_first_blood_gas_ph
+              additionalProperties: false
+          required:
+          - question_id
+          - question
+          - answer
+          additionalProperties: false
+    required:
+    - request_id
+    - replies
+    additionalProperties: false
+  clinical_impact: high
+  timeout_ms: 1200000
+  retry:
+    max_attempts: 1
+  description: M5-03；原生任务快照输入；仅预测时使用科室LoRA。
+  source_tools:
+  - predict_m5_03
+  - M5-03

@@ -1,0 +1,86 @@
+{
+  "synthetic": true,
+  "case_id": "demo_mfm_001",
+  "user_request": "Perform an MDT maternal-fetal risk assessment and provide delivery timing, intrapartum monitoring, and neonatal management recommendations.",
+  "max_rounds": 1,
+  "max_selected_agents": 4,
+  "case_data": {
+    "patient_profile": {
+      "age": 34,
+      "gravidity": 2,
+      "parity": 1,
+      "gestational_age": "36+4 weeks",
+      "singleton": true
+    },
+    "chief_concern": "36+4 weeks gestation with decreased fetal movement for 6 hours, history of gestational diabetes, admitted for delivery risk assessment.",
+    "diagnoses": [
+      "gestational diabetes mellitus",
+      "suspected fetal distress",
+      "scarred uterus after prior cesarean"
+    ],
+    "vitals": [
+      {
+        "time": "2026-07-09T08:00:00+08:00",
+        "bp": "138/86",
+        "heart_rate": 92,
+        "temperature": 36.8
+      },
+      {
+        "time": "2026-07-09T09:00:00+08:00",
+        "bp": "142/90",
+        "heart_rate": 98,
+        "temperature": 36.9
+      }
+    ],
+    "labs": [
+      {
+        "name": "fasting glucose",
+        "value": 5.6,
+        "unit": "mmol/L",
+        "time": "2026-07-09"
+      },
+      {
+        "name": "D-dimer",
+        "value": 1.8,
+        "unit": "mg/L",
+        "time": "2026-07-09"
+      },
+      {
+        "name": "hemoglobin",
+        "value": 108,
+        "unit": "g/L",
+        "time": "2026-07-09"
+      }
+    ],
+    "ctg": {
+      "summary": "Baseline FHR 150 bpm, reduced variability, recurrent late deceleration, irregular uterine contractions.",
+      "fhr_series_ref": "demo_ctg_fhr_series",
+      "uc_series_ref": "demo_ctg_uc_series"
+    },
+    "ultrasound": {
+      "summary": "Singleton live fetus, estimated fetal weight 2600 g, AFI 7.5 cm, umbilical artery S/D 3.2."
+    },
+    "delivery": {
+      "cervical_dilation_cm": 2,
+      "prior_cesarean": true,
+      "bleeding_ml": 120
+    },
+    "neonate": {
+      "anticipated_risks": [
+        "neonatal hypoglycemia",
+        "possible asphyxia risk"
+      ]
+    },
+    "medications": [
+      {
+        "name": "insulin",
+        "dose": "adjusted by glucose",
+        "start_time": "2026-07-01"
+      }
+    ],
+    "notes": [
+      "Synthetic demo case without real patient identifiers.",
+      "Clinical signals are constructed to engage Maternal Medicine, Fetal Medicine, General Obstetrics, and Neonatology review."
+    ]
+  }
+}

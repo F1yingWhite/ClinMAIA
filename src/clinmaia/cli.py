@@ -40,6 +40,12 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "analysis.plot-echarts-radar": ("clinmaia.analysis.plot_echarts_radar", "main"),
     "analysis.plot-non-finetuned-ability": ("clinmaia.analysis.plot_non_finetuned_ability", "main"),
     "analysis.plot-quality-targeted-bars": ("clinmaia.analysis.plot_quality_targeted_bars", "main"),
+    "agent.serve": ("clinmaia.agent.server", "main"),
+    "agent.run": ("clinmaia.agent.runner", "main"),
+    "rag.serve": ("clinmaia.rag.server", "main"),
+    "rag.chunk": ("clinmaia.rag.chunking", "main"),
+    "rag.retrieve": ("clinmaia.rag.retrieve", "main"),
+    "inference.serve": ("clinmaia.inference.app", "main"),
 }
 
 

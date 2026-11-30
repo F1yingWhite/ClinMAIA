@@ -1,0 +1,179 @@
+{
+  "fieldDescriptions": {
+    "toolName": "TOOL_NAME",
+    "requiredEvidence": "All evidence paths that must exist before the tool can run.",
+    "requiredAnyEvidence": "Each inner list is an OR group; at least one path in each group must exist.",
+    "optionalEvidence": "Useful evidence paths for argument mapping.",
+    "notes": "Human-readable rationale for the requirement."
+  },
+  "tools": [
+    {
+      "toolName": "hdp_risk_and_control_eval",
+      "requiredAnyEvidence": [["vitals.blood_pressure", "labs.urine_protein"]],
+      "optionalEvidence": ["pregnancy.gestational_age_weeks", "labs.platelet", "labs.liver_function", "labs.renal_function", "text.clinical_notes", "patient.history"],
+      "notes": "HDP requires blood pressure or proteinuria evidence; clinical text is supplemental only."
+    },
+    {
+      "toolName": "gdm_ogtt_fingerstick_eval",
+      "requiredAnyEvidence": [["labs.ogtt", "labs.glucose", "time_series.glucose"]],
+      "optionalEvidence": ["pregnancy.gestational_age_weeks", "labs.hba1c", "patient.weight", "text.clinical_notes"],
+      "notes": "GDM requires OGTT or glucose evidence; clinical text is supplemental only."
+    },
+    {
+      "toolName": "metabolic_insulin_resistance_and_therapy_eval",
+      "requiredAnyEvidence": [["labs.glucose", "time_series.glucose", "images.meal"]],
+      "optionalEvidence": ["patient.weight", "pregnancy.gestational_age_weeks", "labs.insulin", "text.clinical_notes"],
+      "notes": "Metabolic assessment needs glucose/metabolic evidence or meal images; clinical text is supplemental only."
+    },
+    {
+      "toolName": "serology_infection_autoimmune_eva",
+      "requiredAnyEvidence": [["labs.infection", "labs.autoimmune", "labs.inflammation"]],
+      "optionalEvidence": ["pregnancy.gestational_age_weeks", "reports.lab"],
+      "notes": "Infection/autoimmune assessment needs serology or inflammatory lab evidence."
+    },
+    {
+      "toolName": "thrombosis_caprini_eval",
+      "requiredAnyEvidence": [["labs.coagulation", "patient.history"]],
+      "optionalEvidence": ["pregnancy.gestational_age_weeks", "delivery", "images.vascular", "text.clinical_notes"],
+      "notes": "Thrombosis assessment needs coagulation labs or relevant risk-factor history."
+    },
+    {
+      "toolName": "lactation_drug_safety",
+      "requiredAnyEvidence": [["drugs"]],
+      "optionalEvidence": ["neonate", "postpartum", "text.clinical_notes"],
+      "notes": "LactMed lookup needs drug names."
+    },
+    {
+      "toolName": "evaluate_lactation_risk_level",
+      "requiredAnyEvidence": [["drugs"]],
+      "optionalEvidence": ["neonate", "postpartum", "text.clinical_notes"],
+      "notes": "Lactation risk level needs drug names."
+    },
+    {
+      "toolName": "assess_early_pregnancy_risk_and_ultrasound",
+      "requiredAnyEvidence": [["images.ultrasound"]],
+      "optionalEvidence": ["pregnancy.gestational_age_weeks", "labs.hcg", "labs.progesterone", "labs.estradiol"],
+      "notes": "Early pregnancy ultrasound tool requires an ultrasound image."
+    },
+    {
+      "toolName": "breastfeeding_latch_bses_eval",
+      "requiredAnyEvidence": [["postpartum.breastfeeding"]],
+      "optionalEvidence": ["neonate", "drugs", "text.clinical_notes"],
+      "notes": "Breastfeeding assessment needs breastfeeding observation evidence."
+    },
+    {
+      "toolName": "assess_fetal_morphology_from_ultrasound",
+      "requiredAnyEvidence": [["images.ultrasound"]],
+      "optionalEvidence": ["pregnancy.gestational_age_weeks", "text.clinical_notes"],
+      "notes": "Fetal morphology ultrasound requires ultrasound image evidence."
+    },
+    {
+      "toolName": "assess_fetal_morphology_abnormality_from_mri",
+      "requiredAnyEvidence": [["images.mri"]],
+      "optionalEvidence": ["pregnancy.gestational_age_weeks", "text.clinical_notes"],
+      "notes": "Fetal MRI morphology requires MRI image or DICOM evidence."
+    },
+    {
+      "toolName": "interpret_nipt_cma_report",
+      "requiredAnyEvidence": [["reports.genetic", "screening.genetic"]],
+      "optionalEvidence": ["pregnancy.gestational_age_weeks", "patient.history", "text.clinical_notes"],
+      "notes": "Genetic interpretation needs genetic report or screening evidence."
+    },
+    {
+      "toolName": "assess_fetal_growth_and_size_screening",
+      "requiredAnyEvidence": [["time_series.fetal_growth", "time_series.sequence"]],
+      "optionalEvidence": ["pregnancy.gestational_age_weeks", "images.ultrasound"],
+      "notes": "Fetal growth tool needs historical fetal growth sequence."
+    },
+    {
+      "toolName": "assess_placental_implementation_risk_from_ultrasound",
+      "requiredAnyEvidence": [["images.ultrasound"]],
+      "optionalEvidence": ["pregnancy.gestational_age_weeks", "text.clinical_notes"],
+      "notes": "Placental ultrasound assessment requires ultrasound image evidence."
+    },
+    {
+      "toolName": "measure_fetal_head_circumference_from_ultrasound",
+      "requiredAnyEvidence": [["images.ultrasound"], ["images.ultrasound_dicom"], ["images.ultrasound_dicom_series"]],
+      "optionalEvidence": ["images.annotation", "measurements.pixel_size_mm", "pregnancy.gestational_age_weeks"],
+      "notes": "Head circumference measurement requires an ultrasound image or ultrasound DICOM; pixel size can be provided explicitly or parsed from DICOM metadata."
+    },
+    {
+      "toolName": "predict_umbilical_artery_flow_and_detect_cord_abnormality",
+      "requiredAnyEvidence": [["time_series.umbilical_artery", "time_series.sequence"]],
+      "optionalEvidence": ["pregnancy.gestational_age_weeks", "text.clinical_notes"],
+      "notes": "Umbilical artery prediction needs follow-up sequence."
+    },
+    {
+      "toolName": "delivery_outcome_eval",
+      "requiredAnyEvidence": [["delivery", "time_series.cervical_dilation"]],
+      "optionalEvidence": ["pregnancy.gestational_age_weeks", "vitals", "ctg", "text.clinical_notes"],
+      "notes": "Delivery outcome can run with delivery/labor evidence."
+    },
+    {
+      "toolName": "classify_cardiotocography_and_assess_fetal_status",
+      "requiredAnyEvidence": [["time_series.ctg", "ctg"]],
+      "optionalEvidence": ["pregnancy.gestational_age_weeks", "delivery.events", "text.clinical_notes"],
+      "notes": "CTG classification needs CTG sequence/features."
+    },
+    {
+      "toolName": "predict_fetal_acidosis_and_hypoxia_tolerance_limit",
+      "requiredAnyEvidence": [["time_series.ctg", "ctg"]],
+      "optionalEvidence": ["vitals", "delivery.events", "pregnancy.gestational_age_weeks"],
+      "notes": "Acidosis prediction needs CTG time-series evidence."
+    },
+    {
+      "toolName": "predict_delivery_mode_from_cervical_dilation_trajectory",
+      "requiredAnyEvidence": [["time_series.cervical_dilation"]],
+      "optionalEvidence": ["delivery", "pregnancy.gestational_age_weeks", "patient.history"],
+      "notes": "Delivery mode prediction needs cervical dilation trajectory."
+    },
+    {
+      "toolName": "postpartum_bleeding_eval",
+      "requiredAnyEvidence": [["delivery.bleeding", "postpartum.bleeding", "time_series.bleeding"]],
+      "optionalEvidence": ["vitals", "labs.hemoglobin", "delivery", "text.clinical_notes"],
+      "notes": "Postpartum bleeding assessment needs bleeding evidence; delivery context is supplemental."
+    },
+    {
+      "toolName": "assess_shock_compensation_and_transfusion_necessity",
+      "requiredAnyEvidence": [["time_series.bleeding", "delivery.bleeding", "postpartum.bleeding"]],
+      "optionalEvidence": ["vitals", "labs.hemoglobin", "pregnancy.gestational_age_weeks"],
+      "notes": "Shock/transfusion tool needs bleeding sequence or bleeding evidence."
+    },
+    {
+      "toolName": "assess_preterm_risk_from_cervical_morphology",
+      "requiredAnyEvidence": [["images.cervical_ultrasound", "images.ultrasound"]],
+      "optionalEvidence": ["pregnancy.gestational_age_weeks", "text.clinical_notes"],
+      "notes": "Preterm cervical morphology needs cervical or ultrasound image evidence."
+    },
+    {
+      "toolName": "predict_birth_score_and_asphyxia_risk_from_ctg",
+      "requiredAnyEvidence": [["time_series.ctg", "ctg"]],
+      "optionalEvidence": ["delivery", "neonate", "pregnancy.gestational_age_weeks"],
+      "notes": "Birth score/asphyxia CTG tool needs CTG evidence."
+    },
+    {
+      "toolName": "assess_asphyxia_risk_from_perinatal_vital_signs",
+      "requiredAnyEvidence": [["time_series.vitals", "vitals"]],
+      "optionalEvidence": ["neonate", "delivery", "pregnancy.gestational_age_weeks"],
+      "notes": "Perinatal asphyxia tool needs vital-sign sequence."
+    },
+    {
+      "toolName": "screen_neonatal_jaundice_and_respiratory_distress_and_provide_nursing_guidance",
+      "requiredAnyEvidence": [["neonate.bilirubin"], ["images.fundus"]],
+      "optionalEvidence": ["patient.blood_type", "neonate.blood_type_abo", "postpartum", "text.clinical_notes"],
+      "notes": "Neonatal jaundice screening needs bilirubin sequence and a fundus image because both are required by the current tool schema."
+    },
+    {
+      "toolName": "postnatal_growth_monitoring_and_management",
+      "requiredAnyEvidence": [["neonate.growth", "time_series.neonatal_growth"]],
+      "optionalEvidence": ["neonate.sex", "neonate.birth_weight", "patient.country"],
+      "notes": "Postnatal growth needs neonatal growth sequence."
+    },
+    {
+      "toolName": "interpret_excel_lab_report",
+      "requiredAnyEvidence": [["reports.lab", "labs.records", "labs"]],
+      "optionalEvidence": ["text.clinical_notes", "pregnancy.gestational_age_weeks", "patient"],
+      "notes": "Lab report interpretation needs lab records or lab evidence."
+    }
+  ]
+}

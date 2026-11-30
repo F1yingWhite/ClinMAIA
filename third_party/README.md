@@ -3,7 +3,7 @@
 `uni2ts/` contains the Moirai 2 decoder core from [Salesforce uni2ts](https://github.com/SalesforceAIResearch/uni2ts), used by `clinmaia.training.timeseries.model_moirai_history.Model` and `clinmaia train.moirai`. The root project packages it as `uni2ts`; dependencies are managed by the root `pyproject.toml`, `uv.lock` and `timeseries` extra:
 
 ```bash
-uv sync --extra timeseries
+uv sync --locked --extra timeseries
 ```
 
 The bundled source retains Salesforce attribution and Apache 2.0 notices; see [LICENSE.txt](uni2ts/LICENSE.txt). Its `__about__.py` declares version `2.0.0`; an exact upstream commit is not recorded.

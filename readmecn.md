@@ -2,18 +2,18 @@
 
 **面向母胎医学纵向临床决策支持的通用多模态智能体。**
 
-ClinMAIA 论文配套代码，包含模型训练、推理和评估。
+ClinMAIA 论文配套代码，覆盖多智能体多学科会诊（MDT）运行时、图增强知识检索、统一多模态推理路由、模型训练与评估。
 
 [English README](README.md)
 
 ## 研究概述
 
-ClinMAIA 整合临床文本、影像、生理时间序列和遗传证据，覆盖妊娠、分娩及新生儿早期照护。论文中的系统由临床规划器、四个专科智能体（母体医学、胎儿医学、普通产科、新生儿科）、四个共享模态智能体（文本、影像、时间序列、遗传）及多学科会诊（MDT）智能体组成。专科评估与检索知识共同支持 MDT 决策，持久化病例状态记录不同临床时间点的证据与判断。任务模型主要基于 Qwen3.5-9B，通过 LoRA 进行适配。
+ClinMAIA 整合临床文本、影像、生理时间序列和遗传证据，覆盖妊娠、分娩及新生儿早期照护。论文系统包含证据处理器、带确定性护栏的临床规划器、四个专科智能体（母体医学、胎儿医学、普通产科、新生儿科）、四个共享模态智能体（文本、影像、时间序列、遗传）、图增强知识检索模块（HippoRAG 个性化 PageRank）以及多学科会诊（MDT）智能体（含声明对齐、单轮受限反思、确定性冲突裁决、共识矩阵与人工复核门控）。持久化病例状态记录连续临床时间点的证据与决策。任务模型主要基于 Qwen3.5-9B，通过 LoRA 进行适配。
 
 论文报告：
 
-- 十个开发中心提供 **1,630 万条记录**，来源人群包括 1,934,338 名孕妇及 616,014 名胎儿或新生儿。
-- 评估覆盖五个领域的 **34 项临床任务**，另在五个独立中心开展外部验证。
+- 十个开发中心的**来源人群共 2,550,352 名参与者**（**1,934,338** 名孕妇及 **616,014** 名胎儿或新生儿）；经筛选后的**内部开发数据集**包含 **16,324,946 条记录（1,630 万条）**，覆盖 **722,102** 名孕妇及 **209,390** 名新生儿。
+- 评估覆盖五个领域的 **34 项临床任务**，另在**五个独立中心**开展外部验证（**95,283** 名孕妇、**12,050** 名胎儿或新生儿及 **760 万条**记录）。
 - 八个中心的 **240 名临床医生**参与有 AI 辅助和无 AI 辅助的交叉研究。
 - 妊娠期糖尿病识别的内部验证 AUROC 为 **0.945**；AI 辅助使八项主要二分类结局中的六项改善 **3.1–23.2 个百分点**，六项任务的判读时间减少 **3.4–41.9%**。
 
@@ -31,10 +31,14 @@ ClinMAIA 整合临床文本、影像、生理时间序列和遗传证据，覆�
 
 ## 代码结构
 
-本仓库包含 ClinMAIA 的模型训练与评估组件。共享任务 LoRA 配置使用 Qwen3.5-9B 进行结构化生成；CTG、pH 和 Moirai 模块包含独立的开发模型与数值分析。临床提示词、词表和输出格式位于 `clinical/`。
-
 ```text
 src/clinmaia/
+  agent/             证据处理器、临床规划器及护栏、四专科智能体、MDT 声明对齐、
+                     单轮反思、冲突裁决、共识矩阵、纵向状态更新与人工复核门控
+  rag/               HippoRAG 个性化 PageRank 检索（3,000 字符分块加单句重叠、
+                     余弦 0.8 同义边、top-5 事实链接、beta=0.05、alpha=0.5、top-3 段落）
+  inference/         统一模态推理服务（文本、影像/CV 13 项任务含超声/MRI/胸片、
+                     时间序列与遗传分发器）
   clinical/          临床协议、提示词、词表与输出格式
   data/              已审核数据读取、验证、清单和归档目录
     builders/        已审核 JSONL 转换、媒体复制与 WebDataset 导出
@@ -46,13 +50,18 @@ src/clinmaia/
   analysis/          结果读取与绘图
 scripts/             评估、训练和服务入口
 cfg/                 数据、训练、服务和示例配置模板
-examples/            合成输入、预测与评分样例
+examples/            合成 MDT、推理、文本预测与评分样例
 third_party/         精简 uni2ts 核心及第三方来源说明
 ```
 
+### 仓库范围说明
+
+- **本仓库包含：** 完整多智能体 MDT 运行时（`agent/`）、HippoRAG PPR 知识检索（`rag/`）、四模态统一推理路由（`inference/`）、七项专科预测工具、临床协议与提示词（`clinical/`），以及共享时间序列 LoRA、文本任务、普通产科、新生儿专科任务 M5-03 和补充 CTG/pH/Moirai 开发基线的训练与评估流程。
+- **不在本仓库内：** 影像、遗传、母体医学与胎儿医学智能体的独立 LoRA 训练脚本、外部 `genediag` 遗传运行时与 SQLite 知识库（本地具备时可通过 `CLINMAIA_GENEDIAG_RUNTIME_ROOT` 挂载），以及医生交叉研究的 R 4.4.3 统计分析脚本。
+
 ## 安装
 
-使用 Python **3.13** 和 [uv](https://docs.astral.sh/uv/)，从仓库根目录执行：
+使用 Python **3.13** 和 [uv](https://docs.astral.sh/uv/)。默认使用官方 PyPI 源；如需使用自定义镜像源，可通过 `UV_DEFAULT_INDEX` 指定。从仓库根目录执行：
 
 ```bash
 uv sync --locked
@@ -65,18 +74,19 @@ uv run --no-sync clinmaia --list-commands
 按需安装可选依赖：
 
 ```bash
+uv sync --locked --extra agent       # MDT 编排器、规划器、命令行运行器与 FastAPI 服务
+uv sync --locked --extra rag         # HippoRAG PPR 图检索与服务
+uv sync --locked --extra imaging     # CV/影像推理所需的 DICOM、OpenCV 与 PDF 组件
 uv sync --locked --extra eval        # vLLM 推理和服务；vLLM 限 Linux
 uv sync --locked --extra timeseries  # Moirai 依赖
 uv sync --locked --extra server      # 文本 MCP 服务
-uv sync --locked --extra all         # 上述全部运行时扩展
+uv sync --locked --extra all         # 上述全部运行时扩展（eval、timeseries、server、agent、rag、imaging）
 uv sync --locked --group training    # Linux CUDA 训练扩展
 ```
 
-需要多个组件时可组合参数，例如 `uv sync --locked --extra eval --group training`。`all` 不包含 `training` 依赖组；Ruff 等开发工具默认安装。
+需要多个组件时可组合参数，例如 `uv sync --locked --extra eval --group training`。`all` 不包含 `training` 依赖组；代码检查与类型检查工具默认安装。
 
 所有组件共用根目录 `pyproject.toml` 和 `uv.lock`。环境固定 PyTorch 2.11.0 与 Transformers 5.12.1；Linux 和 Windows 的 PyTorch wheel 使用 CUDA 13.0 源。GPU 工作流需要兼容的硬件和驱动，CUDA 扩展还需要匹配的工具链与编译器。具体资源需求取决于模型、上下文长度、媒体和批处理配置。Moirai 使用仓库内的 [uni2ts 核心](third_party/README.md)，并需显式提供本地基座 checkpoint。
-
-若 `UV_DEFAULT_INDEX` 覆盖项目配置的 HTTPS 源，可使用 `env -u UV_DEFAULT_INDEX uv sync --locked`。
 
 ## 快速开始
 
@@ -84,19 +94,42 @@ uv sync --locked --group training    # Linux CUDA 训练扩展
 
 ```bash
 uv run --no-sync clinmaia --help
+uv run --no-sync clinmaia agent.run --help
+uv run --no-sync clinmaia agent.serve --help
+uv run --no-sync clinmaia rag.serve --help
+uv run --no-sync clinmaia rag.chunk --help
+uv run --no-sync clinmaia rag.retrieve --help
+uv run --no-sync clinmaia inference.serve --help
 uv run --no-sync clinmaia train.lora --help
 uv run --no-sync clinmaia train.adaptive-lora --help
 uv run --no-sync clinmaia text --help
 uv run --no-sync clinmaia eval.general-obstetrics --help
 ```
 
-使用合成样例计算指标：
+### 离线合成样例快速体验
+
+无需连接大模型服务，直接在合成母胎病例上运行 MDT 证据处理器与临床规划器确定性护栏：
+
+```bash
+uv run --no-sync clinmaia agent.run --input examples/mdt/demo_case.synthetic.json --dry-run
+```
+
+使用合成样例计算二分类、多标签与纵向文本指标，无需加载模型权重：
 
 ```bash
 uv run --no-sync clinmaia text demo --out outputs/examples/demo_metrics.json
 ```
 
-该命令读取 [examples/text/](examples/text/)，输出二分类、多标签与纵向指标，无需加载模型权重。[VBAC 请求](examples/inference_input.synthetic.json)和[手工响应](examples/output.synthetic.json)用于展示推理接口。`examples/` 内全部为合成样例。
+[examples/](examples/README.md) 内全部为合成样例，包括 [examples/mdt/demo_case.synthetic.json](examples/mdt/demo_case.synthetic.json)、[examples/text/](examples/text/)、[examples/inference_input.synthetic.json](examples/inference_input.synthetic.json) 与 [examples/output.synthetic.json](examples/output.synthetic.json)。
+
+### 多智能体 MDT、RAG 与模态服务
+
+参考 [cfg/serving/mdt_system.env.example](cfg/serving/mdt_system.env.example) 配置本地模型、LoRA 适配器、知识库与端点路径，按需启动以下服务：
+
+- 四专科 vLLM 服务：`scripts/serving/serve_four_specialties.sh`（说明见 [cfg/README.md](cfg/README.md)）。
+- 统一模态推理服务：`uv run --no-sync clinmaia inference.serve`（文本、影像/CV 13 项任务、时间序列与遗传分发器）。
+- HippoRAG 语料分块、命令行检索与检索服务：`clinmaia rag.chunk`、`clinmaia rag.retrieve` 与 `clinmaia rag.serve`。
+- MDT 编排服务与命令行运行器（支持通过 `--prior-state` 或 `POST /mdt/update` 执行纵向病例更新）：`clinmaia agent.serve` 与 `clinmaia agent.run`。
 
 ### 训练
 
@@ -109,7 +142,7 @@ uv run --no-sync clinmaia text demo --out outputs/examples/demo_metrics.json
 | `cfg/training/joint_lora_resume.yaml` | `train.adaptive-lora` | 从完整 checkpoint 恢复共享任务训练 |
 | `cfg/training/m503_lora.yaml` | `train.adaptive-lora` | 新生儿专科任务 M5-03 |
 
-运行前替换模型、数据集、清单、采样计划和缓存占位路径。自适应训练配置读取 `CLINMAIA_MODEL_PATH`，以及 `CLINMAIA_STAGE_DATA_ROOT` 或 `CLINMAIA_M503_DATA_ROOT`。启动器中需明确设置可见 GPU 和进程数。补充表 S36 记录论文各智能体的训练设置；仓库模板和其他模型命令需配置各自的运行参数及来源记录。
+运行前替换模型、数据集、清单、采样计划和缓存占位路径。自适应训练配置读取 `CLINMAIA_MODEL_PATH`，以及 `CLINMAIA_STAGE_DATA_ROOT` 或 `CLINMAIA_M503_DATA_ROOT`。启动器中需明确设置可见 GPU 和进程数。补充表 S36 记录论文各智能体的训练设置；仓库模板以及补充 CTG、pH 与 Moirai 开发模型命令需配置各自的运行参数及来源记录。
 
 在训练配置中设置数据路径。运行 `train.check-data` 时，通过 `--training-root` 或 `CLINMAIA_TRAINING_ROOT` 指定数据根目录。
 
@@ -130,3 +163,28 @@ uv run --no-sync clinmaia eval.general-obstetrics \
 ## 数据准备
 
 运行前准备对应任务的数据和模型权重，并在配置中填写本地路径。数据格式和转换命令见[数据说明](src/clinmaia/data/readmecn.md)，合成的输入输出样例见 [examples/](examples/README.md)。
+
+## 数据与模型可用性
+
+本研究所用个体级临床数据涉及患者隐私、机构数据治理与伦理限制，不予公开。去标识化数据可按论文“数据可用性（Data Availability）”说明，向通讯作者（`luoq@zju.edu.cn`）提交简要研究计划申请，经参与医院数据访问委员会审核后按规范获取。基于受限临床数据训练的模型权重不随本仓库发布。
+
+## 临床免责声明
+
+本仓库仅用于学术研究与方法复现。ClinMAIA 并非获批临床医疗器械，未经具备资质的临床医生审核及相应监管审批，不得直接用于临床诊断、预后判断或患者诊疗决策。
+
+## 许可证
+
+本项目采用 Apache License 2.0 开源协议，详见 [LICENSE](LICENSE)。仓库内精简集成的 `uni2ts` 第三方源码保留原始 Apache License 2.0 声明，详见 [third_party/uni2ts/LICENSE.txt](third_party/uni2ts/LICENSE.txt)。
+
+## 引用
+
+论文正在审稿中（Manuscript under review）。如使用本代码，请引用：
+
+```bibtex
+@misc{wang2026clinmaia,
+  title  = {ClinMAIA: a generalist multimodal agent for longitudinal maternal-fetal decision support},
+  author = {Wang, Haishuai and Shi, Keyue and Huang, Ziming and Liu, Guohui and Wen, Jiying and Yang, Deqing and Li, Jie and You, Yanqin and Luo, Qiong and others},
+  year   = {2026},
+  note   = {Manuscript under review}
+}
+```

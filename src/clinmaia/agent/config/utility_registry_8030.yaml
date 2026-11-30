@@ -1,0 +1,178 @@
+version: '0.1'
+description: 8050 MDT 迁移期保留的非模型 utility registry。8020 模型推理任务不得登记在这里。
+defaults:
+  timeout_ms: 30000
+  retry:
+    max_attempts: 1
+    backoff_ms: 500
+utilities:
+- utility_id: gestational_age_calculator
+  utility_name: 孕周计算
+  enabled: true
+  service: local
+  endpoint: ''
+  category: calculation
+  owner_agents:
+  - maternal_medicine
+  - fetal_medicine
+  - general_obstetrics
+  - neonatology
+  required_fields:
+  - pregnancy.last_menstrual_period OR pregnancy.estimated_due_date OR pregnancy.gestational_age_weeks
+  optional_fields:
+  - encounter_date
+  output_schema:
+    gestational_age_weeks: number | null
+    gestational_age_days: int | null
+    source: string
+    error: string | null
+  timeout_ms: 5000
+  description: 根据末次月经、预产期或已有孕周字段计算统一孕周。
+- utility_id: unit_converter
+  utility_name: 医学单位换算
+  enabled: true
+  service: local
+  endpoint: ''
+  category: conversion
+  owner_agents:
+  - maternal_medicine
+  - fetal_medicine
+  - general_obstetrics
+  - neonatology
+  required_fields:
+  - value AND from_unit AND to_unit
+  optional_fields:
+  - analyte
+  - reference_range
+  output_schema:
+    value: number | null
+    unit: string
+    conversion_note: string
+    error: string | null
+  timeout_ms: 5000
+  description: 对血糖、胆红素、肌酐、血红蛋白等常见医学指标进行本地单位换算。
+- utility_id: phi_redactor
+  utility_name: 病例标识脱敏
+  enabled: true
+  service: local
+  endpoint: ''
+  category: redaction
+  owner_agents:
+  - system
+  required_fields:
+  - payload
+  optional_fields:
+  - preserve_fields
+  output_schema:
+    redacted_payload: dict
+    redaction_summary: dict
+    error: string | null
+  timeout_ms: 10000
+  description: 对状态、日志、回放和外部 adapter payload 做姓名、证件号、手机号、地址等直接身份信息脱敏。
+- utility_id: ai_decision_support_callback
+  utility_name: 决策支持结果回调
+  enabled: true
+  service: adapter
+  endpoint: /fetal/oapi/ai-callback/decision-support-task/batch
+  category: callback
+  owner_agents:
+  - system
+  required_fields:
+  - medicalRecordNo AND callback_payload
+  optional_fields:
+  - callback_url
+  - timeout_ms
+  output_schema:
+    delivered: bool
+    status_code: int | null
+    error: string | null
+  timeout_ms: 30000
+  description: 兼容旧 8030 主链路的业务系统回调，不保存完整敏感 payload。
+- utility_id: lactation_drug_safety
+  utility_name: 哺乳期用药安全性检索
+  enabled: true
+  service: '8030'
+  endpoint: /tools/lactation_drug_safety/invoke
+  category: legacy_adapter
+  owner_agents:
+  - neonatology
+  required_fields:
+  - drugs
+  optional_fields:
+  - neonate
+  - postpartum
+  - text.clinical_notes
+  output_schema:
+    drug_results: list[dict]
+    recommendation: string
+    error: string | null
+  timeout_ms: 60000
+  source_tools:
+  - lactation_drug_safety
+  description: LactMed 数据库检索型 utility，迁移期保留 8030 legacy adapter。
+- utility_id: evaluate_lactation_risk_level
+  utility_name: 哺乳期药物风险等级评估
+  enabled: true
+  service: '8030'
+  endpoint: /tools/evaluate_lactation_risk_level/invoke
+  category: legacy_adapter
+  owner_agents:
+  - neonatology
+  required_fields:
+  - drugs
+  optional_fields:
+  - neonate
+  - postpartum
+  - text.clinical_notes
+  output_schema:
+    risk_levels: list[dict]
+    recommendation: string
+    error: string | null
+  timeout_ms: 60000
+  source_tools:
+  - evaluate_lactation_risk_level
+  description: LactMed 风险等级数据库查询 utility，非 8020 模型任务。
+- utility_id: interpret_nipt_cma_report_legacy
+  utility_name: NIPT/CMA 报告 legacy 解读适配
+  enabled: true
+  service: '8030'
+  endpoint: /tools/interpret_nipt_cma_report/invoke
+  category: legacy_adapter
+  owner_agents:
+  - fetal_medicine
+  required_fields:
+  - reports.genetic OR screening.genetic
+  optional_fields:
+  - pregnancy.gestational_age_weeks
+  - patient.history
+  - text.clinical_notes
+  output_schema:
+    interpretation: string
+    recommendation: string
+    error: string | null
+  timeout_ms: 90000
+  source_tools:
+  - interpret_nipt_cma_report
+  description: 遗传报告解析、知识库和 LLM 组合能力，当前无明确 8020 task，迁移期作为 legacy adapter。
+- utility_id: interpret_excel_lab_report_legacy
+  utility_name: 检验检查记录 legacy 解读适配
+  enabled: true
+  service: '8030'
+  endpoint: /tools/interpret_excel_lab_report/invoke
+  category: legacy_adapter
+  owner_agents:
+  - maternal_medicine
+  required_fields:
+  - reports.lab OR labs.records OR labs
+  optional_fields:
+  - text.clinical_notes
+  - pregnancy.gestational_age_weeks
+  - patient
+  output_schema:
+    interpretation: string
+    recommendation: string
+    error: string | null
+  timeout_ms: 90000
+  source_tools:
+  - interpret_excel_lab_report
+  description: 综合检验记录解读 legacy adapter；后续如拆出明确 8020 task，应从 utility registry 移除。

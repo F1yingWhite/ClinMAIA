@@ -1,0 +1,28 @@
+version: '0.1'
+description: Four-specialty MDT agent registry for the 8050 service.
+specialties:
+- agent_id: maternal_medicine
+  specialty_name: 母体医学
+  english_name: maternal_medicine
+  scope: 孕期内科合并症、代谢、血压、感染免疫、危重症与血栓风险。
+  legacy_aliases:
+  - pregnancy_management
+  - maternal_fetal_high_risk
+- agent_id: fetal_medicine
+  specialty_name: 胎儿医学
+  english_name: fetal_medicine
+  scope: 胎儿影像、结构异常、遗传、胎盘脐带、胎儿生长和产前胎儿监护。
+  legacy_aliases:
+  - prenatal_imaging_genetics
+- agent_id: general_obstetrics
+  specialty_name: 普通产科
+  english_name: general_obstetrics
+  scope: 早产路径、产程、分娩方式、产时监护、产科急症和围分娩期出血。
+  legacy_aliases:
+  - intrapartum_emergency
+- agent_id: neonatology
+  specialty_name: 新生儿科
+  english_name: neonatology
+  scope: 新生儿复苏、过渡期、HIE、NICU、胆红素、喂养与早期结局。
+  legacy_aliases:
+  - postpartum_neonatal

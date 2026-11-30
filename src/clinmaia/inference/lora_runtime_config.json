@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "services": {
+    "text_tools": {
+      "tasks": {
+        "text_multitask_all": {
+          "base_model_env_var": "TEXT_BASE_MODEL_PATH",
+          "adapter_path": "{lora_root}/8020/text/qwen35-9b",
+          "processor_path": "{lora_root}/8020/text/qwen35-9b",
+          "runtime_mode": "shared",
+          "runtime_group": "general",
+          "model_family": "image_text",
+          "dtype": "bfloat16"
+        }
+      }
+    },
+    "time_series_service": {
+      "tasks": {
+        "time_series_all": {
+          "base_model_env_var": "TIME_SERIES_BASE_MODEL_PATH",
+          "adapter_path": "{lora_root}/8020/time/qwen35-9b",
+          "processor_path": "{lora_root}/8020/time/qwen35-9b",
+          "runtime_mode": "shared",
+          "runtime_group": "time_series",
+          "model_family": "image_text",
+          "dtype": "bfloat16"
+        }
+      }
+    },
+    "cv_tools": {
+      "tasks": {
+        "cv_obstetrics_vlm": {
+          "base_model_env_var": "CV_VLM_BASE_MODEL_PATH",
+          "adapter_path": "{lora_root}/8020/cv/qwen35-9b",
+          "processor_path": "{lora_root}/8020/cv/qwen35-9b",
+          "runtime_mode": "shared",
+          "runtime_group": "general",
+          "model_family": "image_text",
+          "dtype": "bfloat16"
+        }
+      }
+    },
+    "genetic_tools": {
+      "tasks": {
+        "genetic_wes_risk": {
+          "base_model_env_var": "GENEDIAG_BASE_MODEL",
+          "adapter_path": "{lora_root}/8020/gene/adapters/task10",
+          "processor_path": "{lora_root}/8020/gene/adapters/task10",
+          "runtime_mode": "shared",
+          "runtime_group": "general",
+          "model_family": "image_text",
+          "dtype": "bfloat16"
+        },
+        "genetic_nipt_risk": {
+          "base_model_env_var": "GENEDIAG_BASE_MODEL",
+          "adapter_path": "{lora_root}/8020/gene/adapters/task11",
+          "processor_path": "{lora_root}/8020/gene/adapters/task11",
+          "runtime_mode": "shared",
+          "runtime_group": "general",
+          "model_family": "image_text",
+          "dtype": "bfloat16"
+        },
+        "genetic_cnv_risk": {
+          "base_model_env_var": "GENEDIAG_BASE_MODEL",
+          "adapter_path": "{lora_root}/8020/gene/adapters/task12",
+          "processor_path": "{lora_root}/8020/gene/adapters/task12",
+          "runtime_mode": "shared",
+          "runtime_group": "general",
+          "model_family": "image_text",
+          "dtype": "bfloat16"
+        }
+      }
+    }
+  }
+}

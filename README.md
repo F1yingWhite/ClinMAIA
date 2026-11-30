@@ -2,18 +2,18 @@
 
 **A generalist multimodal agent for longitudinal maternal-fetal decision support.**
 
-Code accompanying the ClinMAIA manuscript, including model training, inference and evaluation.
+Code accompanying the ClinMAIA manuscript, covering the multi-agent MDT runtime, graph-enhanced knowledge retrieval, unified multimodal inference routing, model training and evaluation.
 
 [中文说明](readmecn.md)
 
 ## Study overview
 
-ClinMAIA integrates clinical text, imaging, physiological time series and genetic evidence across pregnancy, delivery and early neonatal care. The manuscript describes a Clinical Planner, four Specialty Agents (Maternal Medicine, Fetal Medicine, General Obstetrics and Neonatology), four shared Modality Agents (Text, Imaging, Time-series and Genetics), and a multidisciplinary team (MDT) Agent. Specialty assessments and retrieved knowledge inform MDT review; a persistent case state preserves the evidence and decisions at successive clinical time points. Task models primarily use Qwen3.5-9B with LoRA adaptation.
+ClinMAIA integrates clinical text, imaging, physiological time series and genetic evidence across pregnancy, delivery and early neonatal care. The manuscript describes an Evidence Processor, a Clinical Planner with deterministic guardrails, four Specialty Agents (Maternal Medicine, Fetal Medicine, General Obstetrics and Neonatology), four shared Modality Agents (Text, Imaging, Time-series and Genetics), a graph-enhanced knowledge retrieval module (HippoRAG Personalized PageRank), and a multidisciplinary team (MDT) Agent with claim alignment, one-round constrained reflection, deterministic conflict resolution, a Consensus Matrix and a Human Review Gate. A persistent case state preserves evidence and decisions at successive clinical time points. Task models primarily use Qwen3.5-9B with LoRA adaptation.
 
 The study reports:
 
-- **16.3 million records** from ten development centres, covering 1,934,338 pregnant women and 616,014 fetuses or neonates.
-- **34 clinical tasks** across five domains, with independent external validation at five additional centres.
+- **2,550,352 source participants** across ten development centres (**1,934,338** pregnant women and **616,014** fetuses or neonates), yielding a filtered **Internal Development Dataset** of **16,324,946 records (16.3 million)** covering **722,102** pregnant women and **209,390** neonates.
+- **34 clinical tasks** across five domains, with independent external validation at **five additional centres** (**95,283** pregnant women, **12,050** fetuses or neonates and **7.6 million** records).
 - **240 clinicians at eight centres** in a crossover study of assisted and unaided decisions.
 - Internal gestational-diabetes identification AUROC of **0.945**. Clinician assistance improved six of eight primary binary outcomes by **3.1–23.2 percentage points** and reduced interpretation time in six tasks by **3.4–41.9%**.
 
@@ -27,14 +27,20 @@ The clinician-study primary metrics were sensitivity for seven adverse outcomes 
 | Intrapartum and postpartum care | M4-01–M4-07 | 7 | Delivery mode, VBAC, CTG, acidemia, haemorrhage |
 | Neonatal assessment and outcomes | M5-01–M5-07 | 7 | Apgar, asphyxia, ventilation, bilirubin, neonatal complications |
 
-See Supplementary Table S2 for all task definitions, Tables S33–S37 for input boundaries and model configurations, and Methods 7–11 for training and evaluation.
+See Supplementary Table S2 for all task definitions, Tables S33–S37 for input boundaries and model configurations, and Supplementary Methods 7–11 for training and evaluation.
 
 ## Code layout
 
-The code covers the model training and evaluation components of ClinMAIA. Shared-task LoRA recipes use Qwen3.5-9B for structured generation; CTG, pH and Moirai modules contain separate development models and numerical analyses. Clinical prompts, vocabularies and output formats are included under `clinical/`.
-
 ```text
 src/clinmaia/
+  agent/             Evidence Processor, Clinical Planner + guardrails, 4 Specialty Agents,
+                     MDT claim alignment, 1-round reflection, conflict resolution,
+                     Consensus Matrix, longitudinal state update and Human Review Gate
+  rag/               HippoRAG Personalized PageRank retrieval (3,000-char chunks with
+                     1-sentence overlap, cosine 0.8 synonymy edges, linking top-5,
+                     beta=0.05, alpha=0.5, top-3 passages)
+  inference/         Unified Modality Service (Text, Imaging/CV 13 tasks incl. ultrasound,
+                     MRI and CXR, Time-series and Genetics dispatcher)
   clinical/          Clinical protocols, prompts, vocabularies and output formats
   data/              Reviewed-data readers, validation, manifests and archive inventory
     builders/        Reviewed JSONL conversion, media copying and WebDataset export
@@ -46,13 +52,18 @@ src/clinmaia/
   analysis/          Result readers and figures
 scripts/             Evaluation, training and serving entrypoints
 cfg/                 Data, training, serving and example configuration templates
-examples/            Synthetic inputs, predictions and scores
+examples/            Synthetic MDT, inference, text prediction and score examples
 third_party/         Trimmed uni2ts core and attribution
 ```
 
+### Repository scope
+
+- **Included in this repository:** The full multi-agent MDT runtime (`agent/`), HippoRAG PPR knowledge retrieval (`rag/`), unified four-modality inference routing (`inference/`), seven specialty prediction tools, clinical protocols and prompts (`clinical/`), plus training and evaluation pipelines for shared time-series LoRA, text tasks, general obstetrics, neonatal specialty task M5-03, and supplementary CTG, pH and Moirai development baselines.
+- **Outside this repository:** Standalone LoRA training scripts for the Imaging, Genetics, Maternal and Fetal agents, the external `genediag` genetics runtime and SQLite knowledge base (invoked via `CLINMAIA_GENEDIAG_RUNTIME_ROOT` when present), and the R 4.4.3 statistical analysis scripts for the clinician crossover study.
+
 ## Installation
 
-Use Python **3.13** and [uv](https://docs.astral.sh/uv/). Run commands from the repository root:
+Use Python **3.13** and [uv](https://docs.astral.sh/uv/). Official PyPI is the default package index; if you prefer a custom PyPI mirror, set `UV_DEFAULT_INDEX`. Run commands from the repository root:
 
 ```bash
 uv sync --locked
@@ -65,18 +76,19 @@ When updating an existing checkout, run `uv sync --locked` once to refresh the i
 Install optional components as needed:
 
 ```bash
+uv sync --locked --extra agent       # MDT orchestrator, planner, runner and FastAPI service
+uv sync --locked --extra rag         # HippoRAG PPR graph retrieval and service
+uv sync --locked --extra imaging     # DICOM, OpenCV and PDF helpers for CV/imaging inference
 uv sync --locked --extra eval        # vLLM inference and serving (vLLM: Linux)
 uv sync --locked --extra timeseries  # Moirai dependencies
 uv sync --locked --extra server      # Text MCP services
-uv sync --locked --extra all         # All runtime extras above
+uv sync --locked --extra all         # All runtime extras above (eval, timeseries, server, agent, rag, imaging)
 uv sync --locked --group training    # Linux CUDA training extensions
 ```
 
-Combine flags when several components are needed, for example `uv sync --locked --extra eval --group training`. The `all` extra does not include the `training` dependency group. Development tools, including Ruff, are installed by default.
+Combine flags when several components are needed, for example `uv sync --locked --extra eval --group training`. The `all` extra does not include the `training` dependency group. Development linters and type checkers are installed by default.
 
 All components share the root `pyproject.toml` and `uv.lock`. The environment pins PyTorch 2.11.0 and Transformers 5.12.1; Linux and Windows PyTorch wheels use the CUDA 13.0 index. GPU workflows require compatible hardware and drivers, and CUDA extensions additionally require a compatible toolkit and compiler. Resource requirements depend on the model, context length, media and batch configuration. Moirai uses the bundled [uni2ts core](third_party/README.md) and an explicitly supplied local foundation checkpoint.
-
-If `UV_DEFAULT_INDEX` overrides the project's HTTPS index, use `env -u UV_DEFAULT_INDEX uv sync --locked`.
 
 ## Getting started
 
@@ -84,19 +96,42 @@ View available commands and options:
 
 ```bash
 uv run --no-sync clinmaia --help
+uv run --no-sync clinmaia agent.run --help
+uv run --no-sync clinmaia agent.serve --help
+uv run --no-sync clinmaia rag.serve --help
+uv run --no-sync clinmaia rag.chunk --help
+uv run --no-sync clinmaia rag.retrieve --help
+uv run --no-sync clinmaia inference.serve --help
 uv run --no-sync clinmaia train.lora --help
 uv run --no-sync clinmaia train.adaptive-lora --help
 uv run --no-sync clinmaia text --help
 uv run --no-sync clinmaia eval.general-obstetrics --help
 ```
 
-Calculate metrics from the synthetic examples:
+### Offline synthetic quickstarts
+
+Run the MDT Evidence Processor and deterministic Clinical Planner guardrails locally on the synthetic maternal-fetal case without calling an LLM server:
+
+```bash
+uv run --no-sync clinmaia agent.run --input examples/mdt/demo_case.synthetic.json --dry-run
+```
+
+Calculate binary, multilabel and longitudinal text metrics from synthetic predictions without loading model weights:
 
 ```bash
 uv run --no-sync clinmaia text demo --out outputs/examples/demo_metrics.json
 ```
 
-This example reads [examples/text/](examples/text/) and writes binary, multilabel and longitudinal metric summaries without loading model weights. The separate [VBAC request](examples/inference_input.synthetic.json) and [manually written response](examples/output.synthetic.json) illustrate the inference interface. All files under `examples/` are synthetic.
+All files under [examples/](examples/README.md) are synthetic, including [examples/mdt/demo_case.synthetic.json](examples/mdt/demo_case.synthetic.json), [examples/text/](examples/text/), [examples/inference_input.synthetic.json](examples/inference_input.synthetic.json) and [examples/output.synthetic.json](examples/output.synthetic.json).
+
+### Multi-agent MDT, RAG and modality serving
+
+Configure local model, LoRA adapter, corpus and endpoint paths using [cfg/serving/mdt_system.env.example](cfg/serving/mdt_system.env.example), then start the services as needed:
+
+- Four-specialty vLLM server: `scripts/serving/serve_four_specialties.sh` (see [cfg/README.md](cfg/README.md)).
+- Unified modality inference service: `uv run --no-sync clinmaia inference.serve` (Text, Imaging/CV 13 tasks, Time-series and Genetics dispatcher).
+- HippoRAG corpus chunking, CLI retrieval and service: `clinmaia rag.chunk`, `clinmaia rag.retrieve` and `clinmaia rag.serve`.
+- MDT orchestrator service and CLI runner (including longitudinal updates via `--prior-state` or `POST /mdt/update`): `clinmaia agent.serve` and `clinmaia agent.run`.
 
 ### Training
 
@@ -109,7 +144,7 @@ The [training recipes](cfg/training/README.md) document the launchers and requir
 | `cfg/training/joint_lora_resume.yaml` | `train.adaptive-lora` | Resume shared-task training with complete checkpoint state |
 | `cfg/training/m503_lora.yaml` | `train.adaptive-lora` | Neonatal specialty task M5-03 |
 
-Replace model, dataset, manifest, sampling-plan and cache placeholders before launching a run. The adaptive recipes use `CLINMAIA_MODEL_PATH` and `CLINMAIA_STAGE_DATA_ROOT` or `CLINMAIA_M503_DATA_ROOT`. Configure visible GPUs and process counts explicitly in the launchers. Supplementary Table S36 records the manuscript's agent-specific training settings; repository templates and alternative model commands require their own configuration and provenance.
+Replace model, dataset, manifest, sampling-plan and cache placeholders before launching a run. The adaptive recipes use `CLINMAIA_MODEL_PATH` and `CLINMAIA_STAGE_DATA_ROOT` or `CLINMAIA_M503_DATA_ROOT`. Configure visible GPUs and process counts explicitly in the launchers. Supplementary Table S36 records the manuscript's agent-specific training settings; repository templates and supplementary CTG, pH and Moirai development commands require their own configuration and provenance.
 
 Set dataset paths in the training configuration. For `train.check-data`, supply `--training-root` or set `CLINMAIA_TRAINING_ROOT`.
 
@@ -130,3 +165,28 @@ This writes `INPUT_AUDIT.json` after checking input messages, identities, manife
 ## Data preparation
 
 Prepare the data and model weights for your task, then set their paths in the configuration. See the [data guide](src/clinmaia/data/README.md) for file formats and conversion commands, and [examples/](examples/README.md) for synthetic inputs and outputs.
+
+## Data and model availability
+
+Individual-level clinical data used in the study are not publicly available owing to patient confidentiality, institutional data-governance and ethical restrictions. De-identified data supporting the findings may be requested from the corresponding author (`luoq@zju.edu.cn`) with a brief research proposal, subject to institutional data-access committee review at the participating hospitals as described in the manuscript Data Availability statement. Model weights trained on restricted clinical records are not distributed in this repository.
+
+## Clinical disclaimer
+
+This repository is provided for academic research and reproducibility purposes only. ClinMAIA is not a cleared or approved medical device and must not be used directly for clinical diagnosis, prognosis or patient management without qualified clinical oversight and appropriate regulatory approval.
+
+## License
+
+This project is released under the Apache License 2.0; see [LICENSE](LICENSE). Bundled third-party `uni2ts` components retain their original Apache License 2.0 notices in [third_party/uni2ts/LICENSE.txt](third_party/uni2ts/LICENSE.txt).
+
+## Citation
+
+Manuscript under review. If you use this code, please cite:
+
+```bibtex
+@misc{wang2026clinmaia,
+  title  = {ClinMAIA: a generalist multimodal agent for longitudinal maternal-fetal decision support},
+  author = {Wang, Haishuai and Shi, Keyue and Huang, Ziming and Liu, Guohui and Wen, Jiying and Yang, Deqing and Li, Jie and You, Yanqin and Luo, Qiong and others},
+  year   = {2026},
+  note   = {Manuscript under review}
+}
+```
