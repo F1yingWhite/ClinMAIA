@@ -177,16 +177,3 @@ This repository is provided for academic research and reproducibility purposes o
 ## License
 
 This project is released under the Apache License 2.0; see [LICENSE](LICENSE). Bundled third-party `uni2ts` components retain their original Apache License 2.0 notices in [third_party/uni2ts/LICENSE.txt](third_party/uni2ts/LICENSE.txt).
-
-## Citation
-
-Manuscript under review. If you use this code, please cite:
-
-```bibtex
-@misc{wang2026clinmaia,
-  title  = {ClinMAIA: a generalist multimodal agent for longitudinal maternal-fetal decision support},
-  author = {Wang, Haishuai and Shi, Keyue and Huang, Ziming and Liu, Guohui and Wen, Jiying and Yang, Deqing and Li, Jie and You, Yanqin and Luo, Qiong and others},
-  year   = {2026},
-  note   = {Manuscript under review}
-}
-```

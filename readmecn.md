@@ -175,16 +175,3 @@ uv run --no-sync clinmaia eval.general-obstetrics \
 ## 许可证
 
 本项目采用 Apache License 2.0 开源协议，详见 [LICENSE](LICENSE)。仓库内精简集成的 `uni2ts` 第三方源码保留原始 Apache License 2.0 声明，详见 [third_party/uni2ts/LICENSE.txt](third_party/uni2ts/LICENSE.txt)。
-
-## 引用
-
-论文正在审稿中（Manuscript under review）。如使用本代码，请引用：
-
-```bibtex
-@misc{wang2026clinmaia,
-  title  = {ClinMAIA: a generalist multimodal agent for longitudinal maternal-fetal decision support},
-  author = {Wang, Haishuai and Shi, Keyue and Huang, Ziming and Liu, Guohui and Wen, Jiying and Yang, Deqing and Li, Jie and You, Yanqin and Luo, Qiong and others},
-  year   = {2026},
-  note   = {Manuscript under review}
-}
-```
