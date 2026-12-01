@@ -5,7 +5,16 @@ from pathlib import Path
 import numpy as np
 
 from clinmaia.text.config import BINARY_LABELS, SOURCE_LABEL_ALIASES, TASK_INSTRUCTIONS, resolve_text_task
-from clinmaia.text.io import frozen_identity, read_jsonl, select_rows, source_record, validate_alignment, write_json
+from clinmaia.text.io import (
+    frozen_identity,
+    identity,
+    index_rows_by_identity,
+    read_jsonl,
+    select_rows,
+    source_record,
+    validate_alignment,
+    write_json,
+)
 from clinmaia.text.metrics import (
     TASKS,
     best_macro_threshold,
@@ -20,11 +29,23 @@ from clinmaia.text.metrics import (
 )
 
 
-def join_references(rows, references, task):
-    """Join protected labels after inference, requiring the same case order and task."""
-    validate_alignment(rows, references)
+def join_references(rows, references, task, *, allow_subset=False):
+    """Join protected labels after inference, matching exact order or stable identity."""
+    if allow_subset:
+        index_rows_by_identity(rows, label="snapshot", prefer_frozen=True)
+        reference_index = index_rows_by_identity(references, label="references", prefer_frozen=True)
+        pairs = []
+        for row in rows:
+            key = identity(row, prefer_frozen=True)
+            typed_key = (type(key), key)
+            if typed_key not in reference_index:
+                raise ValueError(f"Sample {key!r} is missing from protected references")
+            pairs.append((row, reference_index[typed_key]))
+    else:
+        validate_alignment(rows, references)
+        pairs = list(zip(rows, references, strict=True))
     result = []
-    for index, (row, reference) in enumerate(zip(rows, references, strict=True)):
+    for index, (row, reference) in enumerate(pairs):
         expected = task
         try:
             source_task = resolve_text_task(reference)

@@ -7,16 +7,19 @@ import json
 import math
 import os
 import re
+import shutil
 import tempfile
 import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from ..device_config import base_model_path_for
+from ..media_security import materialize_media_uri
 from ..shared_lora_runtime import (
     get_shared_lora_handle,
     run_with_shared_lora,
@@ -26,7 +29,6 @@ from ..shared_lora_runtime import (
 from .ctg import generate_ctg_image
 
 DEFAULT_ADAPTER_PATH = Path("models") / "lora" / "8020" / "time" / "qwen35-9b"
-DEFAULT_CTG_OUTPUT_DIR = Path(tempfile.gettempdir()) / "clinmaia_time_series_ctg"
 IMAGE_PATH_ROOT_ENV_VARS = (
     "CLINMAIA_TIME_SERIES_IMAGE_ROOT",
     "TIME_SERIES_IMAGE_ROOT",
@@ -139,7 +141,7 @@ class TimeSeriesConfig:
     max_new_tokens: int
     temperature: float
     max_prompt_tokens: int | None
-    ctg_output_dir: Path
+    ctg_retention_dir: Path | None = None
 
 
 def _optional_torch() -> Any:
@@ -305,9 +307,14 @@ def resolve_image_path(image: str) -> str:
     return image
 
 
-def normalize_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def normalize_messages(
+    messages: list[dict[str, Any]],
+    *,
+    internal_image_paths: set[str] | None = None,
+) -> list[dict[str, Any]]:
     from PIL import Image
 
+    trusted_paths = internal_image_paths or set()
     normalized = copy.deepcopy(messages)
     for message in normalized:
         content = message.get("content")
@@ -318,8 +325,13 @@ def normalize_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 continue
             image = item.get("image")
             if isinstance(image, str):
-                with Image.open(resolve_image_path(image)) as img:
-                    item["image"] = img.convert("RGB")
+                if image in trusted_paths:
+                    with Image.open(image) as img:
+                        item["image"] = img.convert("RGB").copy()
+                else:
+                    resolved_candidate = resolve_image_path(image)
+                    with materialize_media_uri(resolved_candidate) as safe_path, Image.open(safe_path) as img:
+                        item["image"] = img.convert("RGB").copy()
     return normalized
 
 
@@ -474,7 +486,8 @@ def run_generation_batch(
     if any(row_has_image(row) for row in rows):
         outputs: list[str] = []
         for row in rows:
-            messages = normalize_messages(messages_for_generation(row))
+            trusted = set(row.get("_internal_image_paths", ()))
+            messages = normalize_messages(messages_for_generation(row), internal_image_paths=trusted)
             prompt = truncate_prompt(processor, messages_to_prompt(processor, messages), max_prompt_tokens)
             images = extract_images(messages)
             if images and callable(processor):
@@ -727,12 +740,17 @@ def _sequence_from_sample(sample: dict[str, Any], *keys: str) -> Any:
     return None
 
 
-def prepare_ctg_image(task_key: str, sample: dict[str, Any], output_dir: Path) -> str | None:
+def prepare_ctg_image(
+    task_key: str,
+    sample: dict[str, Any],
+    output_dir: Path,
+) -> tuple[str | None, bool]:
+    """Return ``(image_path, is_generated)`` using opaque UUID names for rendered CTG PNGs."""
     image_path = sample.get("image_path") or sample.get("ctg_image_path")
     if isinstance(image_path, str) and image_path.strip():
-        return image_path
+        return image_path.strip(), False
     if task_key not in IMAGE_TASKS:
-        return None
+        return None, False
 
     fhr = _sequence_from_sample(sample, "fhr_sequence", "fhr_values", "fhr", "胎心率")
     toco = _sequence_from_sample(sample, "toco_sequence", "toco_values", "toco", "宫缩压力")
@@ -743,15 +761,16 @@ def prepare_ctg_image(task_key: str, sample: dict[str, Any], output_dir: Path) -
             fhr = fhr if fhr is not None else _sequence_from_sample(latest, "fhr_sequence", "fhr_values", "fhr")
             toco = toco if toco is not None else _sequence_from_sample(latest, "toco_sequence", "toco_values", "toco")
     if fhr is None or toco is None:
-        return None
+        return None, False
 
-    sample_id = str(sample.get("sample_id") or sample.get("patient_id") or "request")
-    safe_id = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in sample_id)[:80]
-    output_path = output_dir / task_key / f"{safe_id}.png"
+    task_dir = output_dir / task_key
+    task_dir.mkdir(parents=True, exist_ok=True)
+    os.chmod(task_dir, 0o700)
+    output_path = task_dir / f"{uuid4().hex}.png"
     status = generate_ctg_image(fhr, toco, output_path)
     if status.get("status") != "rendered":
         raise HTTPException(status_code=400, detail=f"failed to render CTG image for {task_key}: {status}")
-    return str(output_path)
+    return str(output_path), True
 
 
 def build_messages(task_key: str, sample: dict[str, Any], image_path: str | None) -> list[dict[str, Any]]:
@@ -790,8 +809,8 @@ def build_model_row(
     external_task_name: str,
     sample: dict[str, Any],
     ctg_output_dir: Path,
-) -> tuple[dict[str, Any], str | None]:
-    image_path = prepare_ctg_image(task_key, sample, ctg_output_dir)
+) -> tuple[dict[str, Any], str | None, bool]:
+    image_path, is_generated = prepare_ctg_image(task_key, sample, ctg_output_dir)
     row: dict[str, Any] = {
         "task_key": task_key,
         "task_name": external_task_name,
@@ -803,7 +822,9 @@ def build_model_row(
     }
     if image_path:
         row["image_path"] = image_path
-    return row, image_path
+        if is_generated:
+            row["_internal_image_paths"] = (image_path,)
+    return row, image_path, is_generated
 
 
 class TimeSeriesLoraService:
@@ -911,8 +932,28 @@ class TimeSeriesLoraService:
 
     def predict(self, external_task_name: str, sample: dict[str, Any]) -> dict[str, Any]:
         task_key = resolve_task_key(external_task_name)
-        row, generated_image = build_model_row(task_key, external_task_name, sample, self.config.ctg_output_dir)
-        raw_output = self._run_row(row, max_new_tokens=self.config.max_new_tokens)
+        retention_dir = self.config.ctg_retention_dir
+        ephemeral_dir: Path | None = None
+        if retention_dir is not None:
+            retention_dir.mkdir(parents=True, exist_ok=True)
+            os.chmod(retention_dir, 0o700)
+            target_dir = retention_dir
+        else:
+            ephemeral_dir = Path(tempfile.mkdtemp(prefix="clinmaia_ctg_"))
+            os.chmod(ephemeral_dir, 0o700)
+            target_dir = ephemeral_dir
+
+        try:
+            row, generated_image, is_generated = build_model_row(task_key, external_task_name, sample, target_dir)
+            try:
+                raw_output = self._run_row(row, max_new_tokens=self.config.max_new_tokens)
+            except PermissionError as exc:
+                raise HTTPException(status_code=403, detail=str(exc)) from exc
+        finally:
+            if ephemeral_dir is not None:
+                shutil.rmtree(ephemeral_dir, ignore_errors=True)
+
+        reported_image = generated_image if (not is_generated or retention_dir is not None) else None
         try:
             prediction = parse_model_prediction(task_key, raw_output)
         except Exception as exc:
@@ -929,7 +970,7 @@ class TimeSeriesLoraService:
             "prediction": prediction,
             "predicted_values": prediction,
             "raw_model_output": raw_output,
-            "generated_image": generated_image,
+            "generated_image": reported_image,
             "model": {
                 "source": SERVICE_SOURCE,
                 "base_model_path": self.config.base_model_path,
@@ -942,6 +983,7 @@ class TimeSeriesLoraService:
 
 _service: TimeSeriesLoraService | None = None
 _service_error: str | None = None
+_service_init_lock = threading.Lock()
 
 
 def _env_path(name: str, default: Path | None = None) -> str | None:
@@ -975,6 +1017,11 @@ def load_service_config() -> TimeSeriesConfig:
         torch = _optional_torch()
         device = "cuda" if torch.cuda.is_available() else "cpu"
     max_prompt_tokens_env = os.environ.get("TIME_SERIES_MAX_PROMPT_TOKENS")
+    retention_raw = (
+        os.environ.get("CLINMAIA_TIME_SERIES_GENERATED_CTG_DIR")
+        or os.environ.get("TIME_SERIES_GENERATED_CTG_DIR")
+        or ""
+    ).strip()
     return TimeSeriesConfig(
         base_model_path=base_model_path,
         adapter_path=adapter_path,
@@ -985,7 +1032,7 @@ def load_service_config() -> TimeSeriesConfig:
         max_new_tokens=int(os.environ.get("TIME_SERIES_MAX_NEW_TOKENS", "192")),
         temperature=float(os.environ.get("TIME_SERIES_TEMPERATURE", "0")),
         max_prompt_tokens=int(max_prompt_tokens_env) if max_prompt_tokens_env else None,
-        ctg_output_dir=Path(os.environ.get("TIME_SERIES_GENERATED_CTG_DIR", str(DEFAULT_CTG_OUTPUT_DIR))),
+        ctg_retention_dir=Path(retention_raw).expanduser() if retention_raw else None,
     )
 
 
@@ -994,14 +1041,17 @@ def get_service() -> TimeSeriesLoraService:
     global _service_error
     if _service is not None:
         return _service
-    if _service_error is not None:
-        raise HTTPException(status_code=503, detail=_service_error)
-    try:
-        _service = TimeSeriesLoraService(load_service_config())
-        return _service
-    except Exception as exc:
-        _service_error = f"failed to initialize {SERVICE_SOURCE}: {exc}"
-        raise HTTPException(status_code=503, detail=_service_error) from exc
+    with _service_init_lock:
+        if _service is not None:
+            return _service
+        if _service_error is not None:
+            raise HTTPException(status_code=503, detail=_service_error)
+        try:
+            _service = TimeSeriesLoraService(load_service_config())
+            return _service
+        except Exception as exc:
+            _service_error = f"failed to initialize {SERVICE_SOURCE}: {exc}"
+            raise HTTPException(status_code=503, detail=_service_error) from exc
 
 
 def _task_entries() -> list[dict[str, Any]]:

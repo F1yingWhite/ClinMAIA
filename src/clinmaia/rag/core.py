@@ -25,7 +25,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import torch
 from tqdm import tqdm
 
 from .embedding_store import EmbeddingStore
@@ -107,6 +106,7 @@ class BaseConfig:
     rerank_dspy_file_path: str | None = field(default=None)
     qa_top_k: int = field(default=3, metadata={"help": "Top passages injected into downstream RAG QA prompts."})
     save_dir: str = field(default="./rag_cache", metadata={"help": "Root directory for HippoRAG graph/vector caches."})
+    work_dir: str | None = field(default=None, metadata={"help": "Base directory for resolving relative cache/model paths."})
 
 
 class EmbeddingEncoder:
@@ -128,11 +128,12 @@ class EmbeddingEncoder:
             [self.encode(items[i : i + batch_size]) for i in range(0, len(items), batch_size)],
             axis=0,
         )
-        if isinstance(results, torch.Tensor):
-            results = results.cpu().numpy()
-        norms = np.linalg.norm(results, axis=1, keepdims=True)
+        if hasattr(results, "detach") and hasattr(results, "cpu") and hasattr(results, "numpy"):
+            results = results.detach().cpu().numpy()
+        results_arr = np.asarray(results, dtype=np.float32)
+        norms = np.linalg.norm(results_arr, axis=1, keepdims=True)
         norms = np.where(norms == 0, 1.0, norms)
-        normalized: np.ndarray = results / norms
+        normalized: np.ndarray = results_arr / norms
         return normalized
 
 
@@ -161,6 +162,7 @@ class HippoRAG:
         embedding_model_name: str | None = None,
         mode: str | None = None,
         rerank_mode: str | None = None,
+        work_dir: str | Path | None = None,
     ) -> None:
         self.global_config = global_config if global_config is not None else BaseConfig()
         if save_dir is not None:
@@ -169,6 +171,8 @@ class HippoRAG:
             self.global_config.embedding_model_name = embedding_model_name
         if mode is not None:
             self.global_config.mode = mode
+        if work_dir is not None:
+            self.global_config.work_dir = str(Path(work_dir).expanduser().resolve())
 
         if not self.global_config.embedding_model_name:
             raise ValueError("embedding_model_name must be provided via argument or BaseConfig")
@@ -176,13 +180,30 @@ class HippoRAG:
         self.mode = self.global_config.mode
         self.llm_model = llm
 
+        base_work_dir = (
+            Path(self.global_config.work_dir).expanduser().resolve()
+            if self.global_config.work_dir
+            else Path.cwd().resolve()
+        )
+        save_dir_path = Path(self.global_config.save_dir).expanduser()
+        if not save_dir_path.is_absolute():
+            save_dir_path = (base_work_dir / save_dir_path).resolve()
+
         llm_label = self.global_config.llm_name.replace("/", "_")
         embedding_label = self.global_config.embedding_model_name.replace("/", "_").replace(".", "")
         sub_dir = f"{llm_label}{embedding_label}" if self.mode == "text" else f"kg{embedding_label}"
-        self.working_dir = os.path.join(self.global_config.save_dir, sub_dir)
+        self.working_dir = str((save_dir_path / sub_dir).resolve())
         os.makedirs(self.working_dir, exist_ok=True)
 
-        self.embedding_model = EmbeddingEncoder(self.global_config.embedding_model_name)
+        resolved_embedding_model = self.global_config.embedding_model_name
+        candidate_embedding = Path(resolved_embedding_model).expanduser()
+        if resolved_embedding_model.startswith("~") or candidate_embedding.is_absolute():
+            resolved_embedding_model = str(candidate_embedding)
+        else:
+            work_relative = (base_work_dir / candidate_embedding).resolve()
+            if work_relative.exists():
+                resolved_embedding_model = str(work_relative)
+        self.embedding_model = EmbeddingEncoder(resolved_embedding_model)
 
         self.entity_embedding_store = EmbeddingStore(
             self.embedding_model,
@@ -215,11 +236,14 @@ class HippoRAG:
 
         self._graph_pickle_filename = os.path.join(self.working_dir, "graph.pickle")
         self.graph: Any = self.initialize_graph()
-        configured_rerank = (
-            rerank_mode
-            if rerank_mode is not None
-            else os.environ.get("CLINMAIA_RAG_RERANK_MODE") or os.environ.get("RAG_RERANK_MODE", "vector")
-        )
+        if rerank_mode is not None:
+            configured_rerank = rerank_mode
+        else:
+            configured_rerank = (
+                os.environ.get("CLINMAIA_RAG_RERANK_MODE", "").strip()
+                or os.environ.get("RAG_RERANK_MODE", "").strip()
+                or "vector"
+            )
         self.rerank_mode = configured_rerank.strip().lower()
         self.rerank_filter = DSPyFilter(self) if self.rerank_mode == "llm" else None
         self.ready_to_retrieve = False
@@ -255,10 +279,19 @@ class HippoRAG:
             return preloaded_graph
         return ig.Graph(directed=False)
 
+    def index_stats(self) -> dict[str, int]:
+        """Return basic vertex, edge, and store counts for readiness reporting."""
+        return {
+            "node_count": int(self.graph.vcount()) if self.graph is not None else 0,
+            "edge_count": int(self.graph.ecount()) if self.graph is not None else 0,
+            "target_count": len(self.target_store.get_all_ids()),
+            "entity_count": len(self.entity_embedding_store.get_all_ids()),
+            "fact_count": len(self.fact_embedding_store.get_all_ids()),
+        }
+
     def index_text(self, docs: Sequence[str]) -> None:
         if self.mode != "text" or self.chunk_embedding_store is None or self.openie is None:
             raise ValueError("Cannot index text in 'triple' mode.")
-        ig = _import_igraph()
         logger.info("Indexing %d documents via OpenIE", len(docs))
 
         clean_docs = [clean_chunks(doc) for doc in docs]
@@ -292,17 +325,29 @@ class HippoRAG:
         self.fact_embedding_store.insert_strings([str(fact) for fact in facts])
 
         self._add_text_graph_edges(chunk_ids, chunk_triples, chunk_triple_entities)
+        self.augment_graph(accumulate=True)
 
-        self.graph = ig.Graph(directed=False)
-        self.augment_graph()
-        self.save_igraph()
-
+        # Add synonymy edges idempotently onto the in-memory graph so passage-entity,
+        # entity-entity, and synonymy edges are published together in one atomic save.
         self.add_synonymy_edges()
-
-        self.graph = ig.Graph(directed=False)
-        self.augment_graph()
+        self.augment_graph(accumulate=False)
         self.save_igraph()
         self.ready_to_retrieve = False
+
+    def _existing_edge_pairs(self) -> tuple[set[frozenset[str]], set[str]]:
+        existing_pairs: set[frozenset[str]] = set()
+        targets_with_entity_edges: set[str] = set()
+        if self.graph.ecount() > 0 and "name" in self.graph.vs.attribute_names():
+            names = self.graph.vs["name"]
+            for edge in self.graph.es:
+                u_name = str(names[edge.source])
+                v_name = str(names[edge.target])
+                existing_pairs.add(frozenset((u_name, v_name)))
+                if (u_name.startswith("chunk-") or u_name.startswith("fact-")) and v_name.startswith("entity-"):
+                    targets_with_entity_edges.add(u_name)
+                elif (v_name.startswith("chunk-") or v_name.startswith("fact-")) and u_name.startswith("entity-"):
+                    targets_with_entity_edges.add(v_name)
+        return existing_pairs, targets_with_entity_edges
 
     def _add_text_graph_edges(
         self,
@@ -311,31 +356,42 @@ class HippoRAG:
         chunk_triple_entities: Sequence[Sequence[str]],
     ) -> None:
         current_graph_nodes = set(self.graph.vs["name"]) if "name" in self.graph.vs.attribute_names() else set()
+        existing_edge_pairs, chunks_with_passage_edges = self._existing_edge_pairs()
 
         for chunk_key, triples in zip(chunk_ids, chunk_triples, strict=False):
-            if chunk_key not in current_graph_nodes:
-                for triple in triples:
-                    if len(triple) != 3:
-                        continue
-                    node_1 = compute_mdhash_id(content=triple[0], prefix="entity-")
-                    node_2 = compute_mdhash_id(content=triple[2], prefix="entity-")
+            is_new_chunk = chunk_key not in current_graph_nodes
+            needs_repair = not is_new_chunk and chunk_key not in chunks_with_passage_edges
+            for triple in triples:
+                if len(triple) != 3:
+                    continue
+                node_1 = compute_mdhash_id(content=triple[0], prefix="entity-")
+                node_2 = compute_mdhash_id(content=triple[2], prefix="entity-")
+                self.ent_node_to_target_ids[node_1] = self.ent_node_to_target_ids.get(node_1, set()) | {chunk_key}
+                self.ent_node_to_target_ids[node_2] = self.ent_node_to_target_ids.get(node_2, set()) | {chunk_key}
+                if is_new_chunk:
                     self.node_to_node_stats[(node_1, node_2)] = (
                         self.node_to_node_stats.get((node_1, node_2), 0.0) + 1.0
                     )
                     self.node_to_node_stats[(node_2, node_1)] = (
                         self.node_to_node_stats.get((node_2, node_1), 0.0) + 1.0
                     )
-                    self.ent_node_to_target_ids[node_1] = self.ent_node_to_target_ids.get(node_1, set()) | {chunk_key}
-                    self.ent_node_to_target_ids[node_2] = self.ent_node_to_target_ids.get(node_2, set()) | {chunk_key}
+                elif needs_repair and frozenset((node_1, node_2)) not in existing_edge_pairs:
+                    self.node_to_node_stats[(node_1, node_2)] = max(
+                        self.node_to_node_stats.get((node_1, node_2), 0.0),
+                        1.0,
+                    )
+                    self.node_to_node_stats[(node_2, node_1)] = max(
+                        self.node_to_node_stats.get((node_2, node_1), 0.0),
+                        1.0,
+                    )
 
         for idx, chunk_key in enumerate(chunk_ids):
-            if chunk_key not in current_graph_nodes:
-                for chunk_ent in chunk_triple_entities[idx]:
-                    node_key = compute_mdhash_id(chunk_ent, prefix="entity-")
+            is_new_chunk = chunk_key not in current_graph_nodes
+            for chunk_ent in chunk_triple_entities[idx]:
+                node_key = compute_mdhash_id(chunk_ent, prefix="entity-")
+                self.ent_node_to_target_ids[node_key] = self.ent_node_to_target_ids.get(node_key, set()) | {chunk_key}
+                if is_new_chunk or frozenset((chunk_key, node_key)) not in existing_edge_pairs:
                     self.node_to_node_stats[(chunk_key, node_key)] = 1.0
-                    self.ent_node_to_target_ids[node_key] = self.ent_node_to_target_ids.get(node_key, set()) | {
-                        chunk_key
-                    }
 
     def index_triples(self, triples: Sequence[tuple[str, str, str]]) -> None:
         if self.mode != "triple":
@@ -350,8 +406,9 @@ class HippoRAG:
         self.fact_embedding_store.insert_strings(fact_strings)
 
         self._add_triple_graph_edges(triples, fact_keys)
+        self.augment_graph(accumulate=True)
         self.add_synonymy_edges()
-        self.augment_graph()
+        self.augment_graph(accumulate=False)
         self.save_igraph()
         self.ready_to_retrieve = False
 
@@ -361,20 +418,34 @@ class HippoRAG:
         fact_keys: Sequence[str],
     ) -> None:
         current_graph_nodes = set(self.graph.vs["name"]) if "name" in self.graph.vs.attribute_names() else set()
+        existing_edge_pairs, facts_with_entity_edges = self._existing_edge_pairs()
         for triple, fact_key in tqdm(zip(triples, fact_keys, strict=False), desc="Building Edges", total=len(triples)):
             ent1_key = compute_mdhash_id(triple[0], prefix="entity-")
             ent2_key = compute_mdhash_id(triple[2], prefix="entity-")
-            if fact_key not in current_graph_nodes:
+            self.ent_node_to_target_ids[ent1_key] = self.ent_node_to_target_ids.get(ent1_key, set()) | {fact_key}
+            self.ent_node_to_target_ids[ent2_key] = self.ent_node_to_target_ids.get(ent2_key, set()) | {fact_key}
+            is_new_fact = fact_key not in current_graph_nodes
+            needs_repair = not is_new_fact and fact_key not in facts_with_entity_edges
+            if is_new_fact:
                 self.node_to_node_stats[(ent1_key, ent2_key)] = (
                     self.node_to_node_stats.get((ent1_key, ent2_key), 0.0) + 1.0
                 )
                 self.node_to_node_stats[(ent2_key, ent1_key)] = (
                     self.node_to_node_stats.get((ent2_key, ent1_key), 0.0) + 1.0
                 )
+            elif needs_repair and frozenset((ent1_key, ent2_key)) not in existing_edge_pairs:
+                self.node_to_node_stats[(ent1_key, ent2_key)] = max(
+                    self.node_to_node_stats.get((ent1_key, ent2_key), 0.0),
+                    1.0,
+                )
+                self.node_to_node_stats[(ent2_key, ent1_key)] = max(
+                    self.node_to_node_stats.get((ent2_key, ent1_key), 0.0),
+                    1.0,
+                )
+            if is_new_fact or frozenset((fact_key, ent1_key)) not in existing_edge_pairs:
                 self.node_to_node_stats[(fact_key, ent1_key)] = 1.0
+            if is_new_fact or frozenset((fact_key, ent2_key)) not in existing_edge_pairs:
                 self.node_to_node_stats[(fact_key, ent2_key)] = 1.0
-                self.ent_node_to_target_ids[ent1_key] = self.ent_node_to_target_ids.get(ent1_key, set()) | {fact_key}
-                self.ent_node_to_target_ids[ent2_key] = self.ent_node_to_target_ids.get(ent2_key, set()) | {fact_key}
 
     def prepare_retrieval_objects(self) -> None:
         logger.info("Preparing HippoRAG retrieval objects.")
@@ -421,6 +492,7 @@ class HippoRAG:
             self.node_to_node_stats = {}
             self.ent_node_to_target_ids = {}
             self._add_text_graph_edges(self.target_node_keys, chunk_triples, [[] for _ in self.target_node_keys])
+            self.node_to_node_stats = {}
 
         self.ready_to_retrieve = True
 
@@ -481,7 +553,7 @@ class HippoRAG:
             return np.array([]), np.array([])
 
         scores = np.dot(self.target_embeddings, query_embedding.T)
-        scores = np.squeeze(scores) if scores.ndim == 2 else scores
+        scores = np.asarray(scores, dtype=np.float32).reshape(-1)
         scores = min_max_normalize(scores)
         sorted_ids = np.argsort(scores)[::-1]
         return sorted_ids, scores[sorted_ids.tolist()]
@@ -600,7 +672,7 @@ class HippoRAG:
         if query_emb is None or len(self.fact_embeddings) == 0:
             return np.array([])
         scores = np.dot(self.fact_embeddings, query_emb.T)
-        return min_max_normalize(np.squeeze(scores) if scores.ndim == 2 else scores)
+        return min_max_normalize(np.asarray(scores, dtype=np.float32).reshape(-1))
 
     def rerank_facts(
         self,
@@ -654,11 +726,14 @@ class HippoRAG:
                     if score < self.global_config.synonymy_edge_sim_threshold:
                         break
                     if nn != node_key and self.entity_id_to_row[nn]["content"] != "":
-                        self.node_to_node_stats[(node_key, nn)] = float(score)
+                        pair = (node_key, nn) if node_key < nn else (nn, node_key)
+                        score_val = float(score)
+                        if score_val > self.node_to_node_stats.get(pair, 0.0):
+                            self.node_to_node_stats[pair] = score_val
 
-    def augment_graph(self) -> None:
+    def augment_graph(self, *, accumulate: bool = True) -> None:
         self.add_new_nodes()
-        self.add_new_edges()
+        self.add_new_edges(accumulate=accumulate)
 
     def add_new_nodes(self) -> None:
         existing = {v["name"]: v for v in self.graph.vs if "name" in v.attribute_names()}
@@ -674,7 +749,7 @@ class HippoRAG:
         if new_nodes:
             self.graph.add_vertices(n=len(new_nodes["name"]), attributes=dict(new_nodes))
 
-    def add_new_edges(self) -> None:
+    def add_new_edges(self, *, accumulate: bool = True) -> None:
         existing_edges: dict[tuple[str, str], int] = {}
         if self.graph.ecount() > 0:
             for edge in self.graph.es:
@@ -686,12 +761,20 @@ class HippoRAG:
         valid_edges: list[tuple[str, str]] = []
         valid_weights: dict[str, list[float]] = {"weight": []}
         current_node_ids = set(self.graph.vs["name"]) if "name" in self.graph.vs.attribute_names() else set()
+        seen_pairs: set[frozenset[str]] = set()
         for (u, v), weight in self.node_to_node_stats.items():
             if u in current_node_ids and v in current_node_ids and u != v:
+                pair = frozenset((u, v))
+                if pair in seen_pairs:
+                    continue
+                seen_pairs.add(pair)
                 if (u, v) in existing_edges:
                     e_idx = existing_edges[(u, v)]
                     if e_idx != -1:
-                        self.graph.es[e_idx]["weight"] += weight
+                        if accumulate:
+                            self.graph.es[e_idx]["weight"] += weight
+                        else:
+                            self.graph.es[e_idx]["weight"] = max(float(self.graph.es[e_idx]["weight"]), float(weight))
                 else:
                     valid_edges.append((u, v))
                     valid_weights["weight"].append(weight)
@@ -703,7 +786,15 @@ class HippoRAG:
         self.node_to_node_stats = {}
 
     def save_igraph(self) -> None:
-        self.graph.write_pickle(self._graph_pickle_filename)
+        target = Path(self._graph_pickle_filename)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = target.with_name(f".{target.name}.{os.getpid()}.{time.time_ns()}.tmp")
+        try:
+            self.graph.write_pickle(str(tmp_path))
+            os.replace(tmp_path, target)
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
 
     def load_existing_openie(self, chunk_keys: Any) -> tuple[list[dict[str, Any]], set[str]]:
         if self.openie_results_path and os.path.isfile(self.openie_results_path):

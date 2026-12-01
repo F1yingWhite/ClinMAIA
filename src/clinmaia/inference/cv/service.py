@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import argparse
+import asyncio
 import importlib
-import json
 import os
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Sequence
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+
+from ..app import configured_inference_api_key, is_loopback_host, verify_inference_request_auth
 
 SERVICE_NAME = "cv_tools_service"
 
@@ -169,6 +173,7 @@ TASK_ALIASES.update(
 
 _tool_functions: dict[str, Callable[..., dict[str, Any]]] | None = None
 _tool_functions_error: str | None = None
+_tool_load_lock = threading.Lock()
 
 
 def _resolve_task_name(task_name: Any) -> str:
@@ -195,16 +200,6 @@ def _validate_sample(task_name: str, sample: Any) -> dict[str, Any]:
     return sample
 
 
-async def _read_json_request(request: Request) -> dict[str, Any]:
-    try:
-        body = await request.json()
-    except json.JSONDecodeError as exc:
-        raise HTTPException(status_code=400, detail="request body must be valid JSON") from exc
-    if not isinstance(body, dict):
-        raise HTTPException(status_code=400, detail="request body must be a JSON object")
-    return body
-
-
 def _normalize_path_payload(payload: dict[str, Any]) -> dict[str, Any]:
     sample = payload.get("sample", payload)
     if not isinstance(sample, dict):
@@ -217,19 +212,22 @@ def _load_tool_functions() -> dict[str, Callable[..., dict[str, Any]]]:
     global _tool_functions_error
     if _tool_functions is not None:
         return _tool_functions
-    if _tool_functions_error is not None:
-        raise HTTPException(status_code=503, detail=_tool_functions_error)
-    try:
-        module = importlib.import_module("clinmaia.inference.cv.tool_functions")
-        loaded = dict(module.TOOL_FUNCTIONS)
-        missing = set(TASK_METADATA) - set(loaded)
-        if missing:
-            raise RuntimeError(f"tool_functions.TOOL_FUNCTIONS missing tasks: {', '.join(sorted(missing))}")
-        _tool_functions = loaded
-        return _tool_functions
-    except Exception as exc:
-        _tool_functions_error = f"failed to initialize {SERVICE_NAME}: {exc}"
-        raise HTTPException(status_code=503, detail=_tool_functions_error) from exc
+    with _tool_load_lock:
+        if _tool_functions is not None:
+            return _tool_functions
+        if _tool_functions_error is not None:
+            raise HTTPException(status_code=503, detail=_tool_functions_error)
+        try:
+            module = importlib.import_module("clinmaia.inference.cv.tool_functions")
+            loaded = dict(module.TOOL_FUNCTIONS)
+            missing = set(TASK_METADATA) - set(loaded)
+            if missing:
+                raise RuntimeError(f"tool_functions.TOOL_FUNCTIONS missing tasks: {', '.join(sorted(missing))}")
+            _tool_functions = loaded
+            return _tool_functions
+        except Exception as exc:
+            _tool_functions_error = f"failed to initialize {SERVICE_NAME}: {exc}"
+            raise HTTPException(status_code=503, detail=_tool_functions_error) from exc
 
 
 def _predict(task_name: str, sample: dict[str, Any]) -> dict[str, Any]:
@@ -240,6 +238,8 @@ def _predict(task_name: str, sample: dict[str, Any]) -> dict[str, Any]:
         return tool_functions[canonical_task_name](**validated_sample)
     except HTTPException:
         raise
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -264,7 +264,7 @@ def _task_entries() -> list[dict[str, Any]]:
     ]
 
 
-def create_app() -> FastAPI:
+def create_app(*, api_key: str | None = None) -> FastAPI:
     app = FastAPI(title="ClinMAIA CV Inference Service", version="1.0.0")
 
     @app.exception_handler(HTTPException)
@@ -272,7 +272,8 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=error.status_code, content={"detail": error.detail})
 
     @app.get("/health")
-    def health() -> dict[str, Any]:
+    def health(request: Request) -> dict[str, Any]:
+        verify_inference_request_auth(request, api_key_override=api_key)
         return {
             "status": "ok" if _tool_functions_error is None else "degraded",
             "service": SERVICE_NAME,
@@ -282,32 +283,47 @@ def create_app() -> FastAPI:
         }
 
     @app.get("/tasks")
-    def tasks() -> dict[str, Any]:
+    def tasks(request: Request) -> dict[str, Any]:
+        verify_inference_request_auth(request, api_key_override=api_key)
         return {"supported_tasks": _task_entries()}
 
     @app.post("/predict")
-    async def predict(request: Request) -> dict[str, Any]:
-        payload = await _read_json_request(request)
+    async def predict(request: Request, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:  # noqa: B008
+        verify_inference_request_auth(request, api_key_override=api_key)
         task_name = _resolve_task_name(payload.get("task_name"))
         sample = _validate_sample(task_name, payload.get("sample", {}))
-        return _predict(task_name, sample)
+        return await asyncio.to_thread(_predict, task_name, sample)
 
     @app.post("/predict/{task_name}")
-    async def predict_by_path(task_name: str, request: Request) -> dict[str, Any]:
-        payload = await _read_json_request(request)
-        return _predict(task_name, _normalize_path_payload(payload))
+    async def predict_by_path(
+        task_name: str,
+        request: Request,
+        payload: dict[str, Any] = Body(...),  # noqa: B008
+    ) -> dict[str, Any]:
+        verify_inference_request_auth(request, api_key_override=api_key)
+        return await asyncio.to_thread(_predict, task_name, _normalize_path_payload(payload))
 
     return app
 
 
-def main() -> int:
+def main(argv: Sequence[str] | None = None) -> int:
+    default_host = os.environ.get("CV_INFERENCE_HOST", "127.0.0.1")
+    default_port = int(os.environ.get("CV_INFERENCE_PORT", "8010"))
+
+    parser = argparse.ArgumentParser(description="Serve the standalone ClinMAIA CV Inference API.")
+    parser.add_argument("--host", default=default_host, help=f"Bind host (default: {default_host}).")
+    parser.add_argument("--port", type=int, default=default_port, help=f"Bind port (default: {default_port}).")
+    args = parser.parse_args(list(argv) if argv is not None else None)
+
+    api_key = configured_inference_api_key()
+    if not is_loopback_host(args.host) and not api_key:
+        raise SystemExit(
+            f"Refusing to bind non-loopback host {args.host!r} without CLINMAIA_INFERENCE_API_KEY configured."
+        )
+
     import uvicorn
 
-    uvicorn.run(
-        create_app(),
-        host=os.environ.get("CV_INFERENCE_HOST", "0.0.0.0"),
-        port=int(os.environ.get("CV_INFERENCE_PORT", "8010")),
-    )
+    uvicorn.run(create_app(api_key=api_key or None), host=args.host, port=args.port)
     return 0
 
 

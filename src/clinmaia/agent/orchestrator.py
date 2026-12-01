@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import hashlib
 import json
 from typing import Any, Literal
@@ -248,6 +249,9 @@ async def _run_mdt_case_impl(
     planner = planner or PlannerAgent(max_selected_agents=max_selected_agents)
     coordinator = coordinator or MdtCoordinatorAgent(max_rounds=max_rounds)
 
+    normalized_case_data = _normalize_case_envelope(case_data)
+    case_data = normalized_case_data
+
     with trace_stage(
         state,
         stage="evidence_processor.add_case",
@@ -258,6 +262,9 @@ async def _run_mdt_case_impl(
             case_id=state.case_meta.case_id or None,
             user_request=user_request,
         )
+        filtered_case_data = store.get_filtered_case_data(case_brief.case_id) or normalized_case_data
+        state.debug["cumulative_case_data"] = copy.deepcopy(filtered_case_data)
+        case_data = filtered_case_data
         state.case_meta.case_id = case_brief.case_id
         state.case_brief = case_brief
         state.evidence.available_evidence_types = list(case_brief.available_evidence_types)
@@ -621,36 +628,68 @@ def run_mdt_case_sync(
     return asyncio.run(run_mdt_case(case_data, user_request, **kwargs))
 
 
+def _normalize_case_envelope(case_data: dict[str, Any]) -> dict[str, Any]:
+    """Normalize optional `userData` envelopes so top-level fields and `prediction_inputs` stay aligned."""
+    if not isinstance(case_data, dict):
+        raise TypeError("case_data must be a JSON object")
+    copied: dict[str, Any] = json.loads(json.dumps(case_data, ensure_ascii=False, default=str))
+    raw_user_data = copied.get("userData")
+    if not isinstance(raw_user_data, dict):
+        return copied
+    outer_meta = {k: v for k, v in copied.items() if k != "userData"}
+    inner = dict(raw_user_data)
+    if isinstance(outer_meta.get("prediction_inputs"), dict) and isinstance(inner.get("prediction_inputs"), dict):
+        inner["prediction_inputs"] = {**outer_meta["prediction_inputs"], **inner["prediction_inputs"]}
+    return {**outer_meta, **inner}
+
+
+def _merge_values_lossless(prior_value: dict[str, Any], delta_value: dict[str, Any]) -> dict[str, Any]:
+    merged: dict[str, Any] = json.loads(json.dumps(prior_value, ensure_ascii=False, default=str))
+    for key, value in (delta_value or {}).items():
+        existing = merged.get(key)
+        if isinstance(existing, list) and isinstance(value, list):
+            merged[key] = [*existing, *value]
+        elif isinstance(existing, dict) and isinstance(value, dict):
+            merged[key] = _merge_values_lossless(existing, value)
+        else:
+            merged[key] = copy.deepcopy(value)
+    return merged
+
+
 def _merge_longitudinal_case_data(
     prior_case_data: dict[str, Any],
     delta_evidence: dict[str, Any],
 ) -> dict[str, Any]:
     """Merge incremental longitudinal evidence (E_{k+1} = E_k U delta_E_{k+1}) without mutating prior records."""
-    merged: dict[str, Any] = json.loads(json.dumps(prior_case_data, ensure_ascii=False, default=str))
-    for key, value in (delta_evidence or {}).items():
-        existing = merged.get(key)
-        if isinstance(existing, list) and isinstance(value, list):
-            merged[key] = [*existing, *value]
-        elif isinstance(existing, dict) and isinstance(value, dict):
-            merged[key] = _merge_longitudinal_case_data(existing, value)
-        else:
-            merged[key] = value
-    return merged
+    normalized_prior = _normalize_case_envelope(prior_case_data)
+    normalized_delta = _normalize_case_envelope(delta_evidence or {})
+    return _merge_values_lossless(normalized_prior, normalized_delta)
 
 
-def _extract_prior_snapshot(prior_state: MdtCaseState | dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+def _extract_prior_snapshot(
+    prior_state: MdtCaseState | dict[str, Any],
+    *,
+    prior_case_data: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     raw: dict[str, Any] = prior_state.model_dump() if isinstance(prior_state, MdtCaseState) else dict(prior_state or {})
     if "state_snapshot" in raw and isinstance(raw["state_snapshot"], dict):
         raw = dict(raw["state_snapshot"])
     raw_debug = raw.get("debug")
     prior_debug: dict[str, Any] = raw_debug if isinstance(raw_debug, dict) else {}
     raw_cumulative = prior_debug.get("cumulative_case_data")
-    prior_case_data: dict[str, Any] = dict(raw_cumulative) if isinstance(raw_cumulative, dict) else {}
-    if not prior_case_data and isinstance(raw.get("evidence"), dict):
-        items = raw["evidence"].get("items") or []
-        if items:
-            prior_case_data = {
-                "prior_evidence_items": [
+    resolved_prior: dict[str, Any]
+    if isinstance(prior_case_data, dict) and prior_case_data:
+        resolved_prior = _normalize_case_envelope(prior_case_data)
+    elif isinstance(raw_cumulative, dict) and raw_cumulative and not raw_cumulative.get("redacted"):
+        resolved_prior = _normalize_case_envelope(raw_cumulative)
+    else:
+        # Backward-compatible reconstruction for legacy snapshots that predate debug.cumulative_case_data.
+        reconstructed: dict[str, Any] = {}
+        raw_evidence = raw.get("evidence")
+        if isinstance(raw_evidence, dict):
+            items = [item for item in (raw_evidence.get("items") or []) if isinstance(item, dict)]
+            if items:
+                reconstructed["prior_evidence_items"] = [
                     {
                         "evidence_id": item.get("evidence_id"),
                         "evidence_type": item.get("evidence_type"),
@@ -658,9 +697,22 @@ def _extract_prior_snapshot(prior_state: MdtCaseState | dict[str, Any]) -> tuple
                         "content": item.get("content"),
                     }
                     for item in items
-                    if isinstance(item, dict)
                 ]
-            }
+        raw_brief = raw.get("case_brief")
+        if isinstance(raw_brief, dict):
+            profile = raw_brief.get("patient_profile")
+            if isinstance(profile, dict) and profile:
+                reconstructed["patient"] = copy.deepcopy(profile)
+            if not reconstructed.get("prior_evidence_items"):
+                idx_items = [item for item in (raw_brief.get("evidence_index") or []) if isinstance(item, dict)]
+                if idx_items:
+                    reconstructed["prior_evidence_items"] = copy.deepcopy(idx_items)
+        if not reconstructed:
+            raise ValueError(
+                "prior_state does not contain debug.cumulative_case_data or legacy evidence items; "
+                "provide prior_case_data or a non-empty prior snapshot before running a longitudinal update."
+            )
+        resolved_prior = reconstructed
     prior_record = {
         "prior_run_id": raw.get("run_id"),
         "prior_case_id": (raw.get("case_meta") or {}).get("case_id")
@@ -674,7 +726,7 @@ def _extract_prior_snapshot(prior_state: MdtCaseState | dict[str, Any]) -> tuple
     }
     prior_history = list(prior_debug.get("longitudinal_history") or [])
     prior_history.append(prior_record)
-    return prior_case_data, {
+    return resolved_prior, {
         "visit_index": len(prior_history) + 1,
         "prior_run_id": raw.get("run_id"),
         "longitudinal_history": prior_history,
@@ -686,14 +738,15 @@ async def update_mdt_case(
     delta_evidence: dict[str, Any],
     user_request: str = "",
     *,
+    prior_case_data: dict[str, Any] | None = None,
     case_id: str | None = None,
     max_rounds: int = 2,
     max_selected_agents: int = MAX_MDT_AGENTS,
     evidence_store: EvidenceStore | None = None,
 ) -> MdtRunResult:
     """Compute longitudinal state transition S_{k+1} = Phi(S_k, delta_E_{k+1}, q_{k+1}, phi_{k+1})."""
-    prior_case_data, lineage = _extract_prior_snapshot(prior_state)
-    cumulative_case_data = _merge_longitudinal_case_data(prior_case_data, delta_evidence)
+    resolved_prior, lineage = _extract_prior_snapshot(prior_state, prior_case_data=prior_case_data)
+    cumulative_case_data = _merge_longitudinal_case_data(resolved_prior, delta_evidence)
     resolved_case_id = case_id
     if not resolved_case_id:
         last_record = lineage["longitudinal_history"][-1] if lineage["longitudinal_history"] else {}
@@ -710,7 +763,6 @@ async def update_mdt_case(
     debug_block["visit_index"] = lineage["visit_index"]
     debug_block["prior_run_id"] = lineage["prior_run_id"]
     debug_block["longitudinal_history"] = lineage["longitudinal_history"]
-    debug_block["cumulative_case_data"] = cumulative_case_data
     return result
 
 

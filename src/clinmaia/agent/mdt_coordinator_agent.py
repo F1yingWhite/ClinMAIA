@@ -260,9 +260,10 @@ class MdtCoordinatorAgent:
             if estimated_tokens <= target_tokens:
                 break
         compression_report["target_exceeded"] = compression_report.get("estimated_prompt_tokens", 0) > max_tokens
+        finalize_max_tokens = int(os.environ.get("MDT_COORDINATOR_MAX_OUTPUT_TOKENS", "4096"))
         parsed = await ask_llm_json(
             messages,
-            max_tokens=8192,
+            max_tokens=finalize_max_tokens,
             fallback=fallback.model_dump(),
             llm_role="coordinator",
             operation="coordinator.finalize",

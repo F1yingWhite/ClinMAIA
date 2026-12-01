@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import html
 import json
 import math
 import re
@@ -19,7 +20,14 @@ class ScoreRow(TypedDict):
     scores: list[float | None]
 
 
-ROOT = find_repo_root(Path(__file__))
+def _default_root() -> Path:
+    try:
+        return find_repo_root(Path(__file__))
+    except FileNotFoundError:
+        return Path.cwd()
+
+
+ROOT = _default_root()
 DEFAULT_INPUT = ROOT / "outputs/figures/non_finetuned_ability_scores.csv"
 DEFAULT_OUTPUT = ROOT / "outputs/figures/non_finetuned_ability_radar_echarts.html"
 DEFAULT_EXCEL = ROOT / "outputs/reports/workbooks/benchmark_results.xlsx"
@@ -551,6 +559,17 @@ def modality_output_path(output: Path, category: str) -> Path:
     return output.with_name(f"{output.stem}_{category}{output.suffix}")
 
 
+def _safe_script_json(payload: Any) -> str:
+    rendered = json.dumps(payload, ensure_ascii=False, indent=2)
+    return (
+        rendered.replace("&", "\\u0026")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
 def make_html(title: str, task_cols: list[str], rows: list[ScoreRow]) -> str:
     series_data = []
     colors = []
@@ -595,13 +614,14 @@ def make_html(title: str, task_cols: list[str], rows: list[ScoreRow]) -> str:
         "seriesData": series_data,
     }
 
-    payload_json = json.dumps(payload, ensure_ascii=False, indent=2)
+    safe_title = html.escape(title, quote=True).replace("\u2028", "&#8232;").replace("\u2029", "&#8233;")
+    payload_json = _safe_script_json(payload)
     return f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{title}</title>
+  <title>{safe_title}</title>
   <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
   <style>
     html, body {{

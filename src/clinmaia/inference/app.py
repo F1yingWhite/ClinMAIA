@@ -1,4 +1,4 @@
-"""ClinMAIA Unified Modality Inference Service (FastAPI, default port 8020).
+"""ClinMAIA Unified Modality Inference Service (FastAPI, default loopback 127.0.0.1:8020).
 
 Routes prediction requests across all four shared modality backends:
 - Imaging / CV (``clinmaia.inference.cv``)
@@ -11,14 +11,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
+import hmac
+import ipaddress
 import os
+import threading
 from collections.abc import Sequence
 from importlib import import_module
 from typing import Any
-
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
 
 from .device_config import configure_inference_environment
 
@@ -139,6 +138,7 @@ TIME_SERIES_FALLBACK_TASKS = [
     for index in range(1, 12)
 ]
 
+_module_load_lock = threading.Lock()
 _cv_module: Any | None = None
 _cv_module_error: str | None = None
 _text_module: Any | None = None
@@ -147,84 +147,153 @@ _time_series_module: Any | None = None
 _time_series_module_error: str | None = None
 _genetic_module: Any | None = None
 _genetic_module_error: str | None = None
+_cached_app: Any | None = None
+
+
+def _import_fastapi_components() -> tuple[Any, Any, Any, Any, Any]:
+    try:
+        fastapi_mod = import_module("fastapi")
+        responses_mod = import_module("fastapi.responses")
+    except ModuleNotFoundError as exc:
+        raise RuntimeError(
+            "FastAPI is required for clinmaia.inference.app. "
+            "Install optional dependencies with: uv sync --extra agent"
+        ) from exc
+    return (
+        fastapi_mod.FastAPI,
+        fastapi_mod.HTTPException,
+        fastapi_mod.Request,
+        fastapi_mod.Body,
+        responses_mod.JSONResponse,
+    )
+
+
+def _http_exception(status_code: int, detail: Any) -> Exception:
+    _, http_exception_cls, _, _, _ = _import_fastapi_components()
+    exc: Exception = http_exception_cls(status_code=status_code, detail=detail)
+    return exc
+
+
+def _is_http_exception(exc: BaseException) -> bool:
+    try:
+        _, http_exception_cls, _, _, _ = _import_fastapi_components()
+        return isinstance(exc, http_exception_cls)
+    except RuntimeError:
+        return False
+
+
+def is_loopback_host(host: str) -> bool:
+    """Return True iff ``host`` resolves strictly to a loopback interface."""
+    normalized = host.strip().lower()
+    if normalized in {"localhost", "127.0.0.1", "::1"}:
+        return True
+    try:
+        return bool(ipaddress.ip_address(normalized).is_loopback)
+    except ValueError:
+        return False
+
+
+def configured_inference_api_key(override: str | None = None) -> str:
+    """Return the configured inference API key from override or ``CLINMAIA_INFERENCE_API_KEY``."""
+    if override is not None:
+        return override.strip()
+    return os.environ.get("CLINMAIA_INFERENCE_API_KEY", "").strip()
+
+
+def verify_inference_request_auth(request: Any, *, api_key_override: str | None = None) -> None:
+    """Validate Bearer or ``X-API-Key`` credentials when an inference API key is configured."""
+    expected = configured_inference_api_key(api_key_override)
+    if not expected:
+        return
+    headers = request.headers
+    auth_header = str(headers.get("authorization") or "").strip()
+    token = ""
+    if auth_header.lower().startswith("bearer "):
+        token = auth_header[7:].strip()
+    if not token:
+        token = str(headers.get("x-api-key") or "").strip()
+    if not token or not hmac.compare_digest(token, expected):
+        raise _http_exception(401, "Missing or invalid API key.")
 
 
 def _get_cv_module() -> Any:
     global _cv_module, _cv_module_error
     if _cv_module is not None:
         return _cv_module
-    if _cv_module_error is not None:
-        raise HTTPException(status_code=503, detail=_cv_module_error)
-    try:
-        _cv_module = import_module("clinmaia.inference.cv.service")
-        return _cv_module
-    except Exception as exc:
-        _cv_module_error = f"failed to initialize {CV_SOURCE}: {exc}"
-        raise HTTPException(status_code=503, detail=_cv_module_error) from exc
+    with _module_load_lock:
+        if _cv_module is not None:
+            return _cv_module
+        if _cv_module_error is not None:
+            raise _http_exception(503, _cv_module_error)
+        try:
+            _cv_module = import_module("clinmaia.inference.cv.service")
+            return _cv_module
+        except Exception as exc:
+            _cv_module_error = f"failed to initialize {CV_SOURCE}: {exc}"
+            raise _http_exception(503, _cv_module_error) from exc
 
 
 def _get_text_module() -> Any:
     global _text_module, _text_module_error
     if _text_module is not None:
         return _text_module
-    if _text_module_error is not None:
-        raise HTTPException(status_code=503, detail=_text_module_error)
-    try:
-        _text_module = import_module("clinmaia.inference.text.service")
-        return _text_module
-    except Exception as exc:
-        _text_module_error = f"failed to initialize {TEXT_SOURCE}: {exc}"
-        raise HTTPException(status_code=503, detail=_text_module_error) from exc
+    with _module_load_lock:
+        if _text_module is not None:
+            return _text_module
+        if _text_module_error is not None:
+            raise _http_exception(503, _text_module_error)
+        try:
+            _text_module = import_module("clinmaia.inference.text.service")
+            return _text_module
+        except Exception as exc:
+            _text_module_error = f"failed to initialize {TEXT_SOURCE}: {exc}"
+            raise _http_exception(503, _text_module_error) from exc
 
 
 def _get_time_series_module() -> Any:
     global _time_series_module, _time_series_module_error
     if _time_series_module is not None:
         return _time_series_module
-    if _time_series_module_error is not None:
-        raise HTTPException(status_code=503, detail=_time_series_module_error)
-    try:
-        _time_series_module = import_module("clinmaia.inference.timeseries.service")
-        return _time_series_module
-    except Exception as exc:
-        _time_series_module_error = f"failed to initialize {TIME_SERIES_SOURCE}: {exc}"
-        raise HTTPException(status_code=503, detail=_time_series_module_error) from exc
+    with _module_load_lock:
+        if _time_series_module is not None:
+            return _time_series_module
+        if _time_series_module_error is not None:
+            raise _http_exception(503, _time_series_module_error)
+        try:
+            _time_series_module = import_module("clinmaia.inference.timeseries.service")
+            return _time_series_module
+        except Exception as exc:
+            _time_series_module_error = f"failed to initialize {TIME_SERIES_SOURCE}: {exc}"
+            raise _http_exception(503, _time_series_module_error) from exc
 
 
 def _get_genetic_module() -> Any:
     global _genetic_module, _genetic_module_error
     if _genetic_module is not None:
         return _genetic_module
-    if _genetic_module_error is not None:
-        raise HTTPException(status_code=503, detail=_genetic_module_error)
-    try:
-        _genetic_module = import_module("clinmaia.inference.genetics.service")
-        return _genetic_module
-    except Exception as exc:
-        _genetic_module_error = f"failed to initialize {GENETIC_SOURCE}: {exc}"
-        raise HTTPException(status_code=503, detail=_genetic_module_error) from exc
-
-
-async def _read_json_request(request: Request) -> dict[str, Any]:
-    try:
-        body = await request.json()
-    except json.JSONDecodeError as exc:
-        raise HTTPException(status_code=400, detail="request body must be valid JSON") from exc
-    if not isinstance(body, dict):
-        raise HTTPException(status_code=400, detail="request body must be a JSON object")
-    return body
+    with _module_load_lock:
+        if _genetic_module is not None:
+            return _genetic_module
+        if _genetic_module_error is not None:
+            raise _http_exception(503, _genetic_module_error)
+        try:
+            _genetic_module = import_module("clinmaia.inference.genetics.service")
+            return _genetic_module
+        except Exception as exc:
+            _genetic_module_error = f"failed to initialize {GENETIC_SOURCE}: {exc}"
+            raise _http_exception(503, _genetic_module_error) from exc
 
 
 def _normalize_path_payload(payload: dict[str, Any]) -> dict[str, Any]:
     sample = payload.get("sample", payload)
     if not isinstance(sample, dict):
-        raise HTTPException(status_code=400, detail="sample must be a JSON object")
+        raise _http_exception(400, "sample must be a JSON object")
     return sample
 
 
 def _task_source(task_name: Any) -> str:
     if not isinstance(task_name, str) or not task_name.strip():
-        raise HTTPException(status_code=400, detail="task_name must be a non-empty string")
+        raise _http_exception(400, "task_name must be a non-empty string")
     if task_name in CV_KNOWN_ALIASES:
         return CV_SOURCE
     if task_name in TEXT_KNOWN_ALIASES:
@@ -246,10 +315,12 @@ def _task_source(task_name: Any) -> str:
             supported = getattr(mod, "SUPPORTED_TASKS", ())
             if task_name in aliases or task_name in supported:
                 return source
-        except HTTPException:
-            continue
+        except Exception as exc:
+            if _is_http_exception(exc):
+                continue
+            raise
 
-    raise HTTPException(status_code=404, detail=f"unsupported task_name: {task_name}")
+    raise _http_exception(404, f"unsupported task_name: {task_name}")
 
 
 def _service_health() -> dict[str, Any]:
@@ -264,8 +335,10 @@ def _service_health() -> dict[str, Any]:
             "tools_loaded": cv_module._tool_functions is not None,
             "error": cv_module._tool_functions_error,
         }
-    except HTTPException as exc:
-        services[CV_SOURCE] = {"status": "error", "loaded": False, "error": exc.detail}
+    except Exception as exc:
+        if not _is_http_exception(exc):
+            raise
+        services[CV_SOURCE] = {"status": "error", "loaded": False, "error": getattr(exc, "detail", str(exc))}
 
     try:
         text_module = _get_text_module()
@@ -277,8 +350,10 @@ def _service_health() -> dict[str, Any]:
             "multitask_lora": text_module.multitask_lora_status(),
             "module_errors": dict(text_module._module_errors),
         }
-    except HTTPException as exc:
-        services[TEXT_SOURCE] = {"status": "error", "loaded": False, "error": exc.detail}
+    except Exception as exc:
+        if not _is_http_exception(exc):
+            raise
+        services[TEXT_SOURCE] = {"status": "error", "loaded": False, "error": getattr(exc, "detail", str(exc))}
 
     try:
         ts_module = _get_time_series_module()
@@ -296,18 +371,27 @@ def _service_health() -> dict[str, Any]:
             "task_count": len(getattr(ts_module, "SUPPORTED_TASKS", ())),
             "services": {getattr(ts_module, "SERVICE_SOURCE", TIME_SERIES_SOURCE): service_health},
         }
-    except HTTPException as exc:
+    except Exception as exc:
+        if not _is_http_exception(exc):
+            raise
         services[TIME_SERIES_SOURCE] = {
             "status": "error",
             "loaded": False,
             "task_count": len(TIME_SERIES_FALLBACK_TASKS),
-            "error": exc.detail,
+            "error": getattr(exc, "detail", str(exc)),
         }
 
     try:
         services[GENETIC_SOURCE] = _get_genetic_module().health()
-    except HTTPException as exc:
-        services[GENETIC_SOURCE] = {"status": "error", "loaded": False, "task_count": 3, "error": exc.detail}
+    except Exception as exc:
+        if not _is_http_exception(exc):
+            raise
+        services[GENETIC_SOURCE] = {
+            "status": "error",
+            "loaded": False,
+            "task_count": 3,
+            "error": getattr(exc, "detail", str(exc)),
+        }
 
     return services
 
@@ -322,21 +406,57 @@ def _task_entries() -> list[dict[str, Any]]:
     ):
         try:
             entries.extend(getter()._task_entries())
-        except HTTPException as exc:
-            entries.append({"source": source, "loaded": False, "error": exc.detail})
+        except Exception as exc:
+            if not _is_http_exception(exc):
+                raise
+            entries.append({"source": source, "loaded": False, "error": getattr(exc, "detail", str(exc))})
     return entries
 
 
-def create_app() -> FastAPI:
+def _predict_cv_sync(task_name: str, sample: dict[str, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = _get_cv_module()._predict(task_name, sample)
+    return result
+
+
+def _predict_genetic_sync(task_name: str, sample: dict[str, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = _get_genetic_module()._predict(task_name, sample)
+    return result
+
+
+def _predict_time_series_sync(task_name: str, sample: dict[str, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = _get_time_series_module().get_service().predict(task_name, sample)
+    return result
+
+
+def _generate_time_series_sync(messages: list[dict[str, Any]], max_new_tokens: int) -> dict[str, Any]:
+    # Resolve and initialize the time-series service inside the worker thread so
+    # first-use model/processor loading never blocks the FastAPI event loop.
+    result: dict[str, Any] = _get_time_series_module().get_service().generate_messages(messages, max_new_tokens)
+    return result
+
+
+async def _dispatch_prediction(source: str, task_name: str, sample: dict[str, Any]) -> dict[str, Any]:
+    if source == CV_SOURCE:
+        return await asyncio.to_thread(_predict_cv_sync, task_name, sample)
+    if source == TEXT_SOURCE:
+        text_result: dict[str, Any] = await _get_text_module()._predict(task_name, sample)
+        return text_result
+    if source == GENETIC_SOURCE:
+        return await asyncio.to_thread(_predict_genetic_sync, task_name, sample)
+    return await asyncio.to_thread(_predict_time_series_sync, task_name, sample)
+
+
+def create_app(*, api_key: str | None = None) -> Any:
     """Build the FastAPI application for the ClinMAIA Unified Modality Inference Service."""
-    app = FastAPI(title="ClinMAIA Unified Modality Inference Service", version="1.0.0")
+    fastapi_cls, http_exception_cls, request_cls, body_fn, json_response_cls = _import_fastapi_components()
+    app = fastapi_cls(title="ClinMAIA Unified Modality Inference Service", version="1.0.0")
 
-    @app.exception_handler(HTTPException)
-    async def handle_http_exception(_: Request, error: HTTPException) -> JSONResponse:
-        return JSONResponse(status_code=error.status_code, content={"detail": error.detail})
+    @app.exception_handler(http_exception_cls)
+    async def handle_http_exception(_: Any, error: Any) -> Any:
+        return json_response_cls(status_code=error.status_code, content={"detail": error.detail})
 
-    @app.get("/health")
-    def health() -> dict[str, Any]:
+    def health(request: Any) -> dict[str, Any]:
+        verify_inference_request_auth(request, api_key_override=api_key)
         services = _service_health()
         task_count = sum(
             int(service.get("task_count", 0)) for service in services.values() if isinstance(service, dict)
@@ -350,79 +470,87 @@ def create_app() -> FastAPI:
             "services": services,
         }
 
-    @app.get("/tasks")
-    def tasks() -> dict[str, Any]:
+    health.__annotations__ = {"request": request_cls, "return": dict[str, Any]}
+    app.add_api_route("/health", health, methods=["GET"])
+
+    def tasks(request: Any) -> dict[str, Any]:
+        verify_inference_request_auth(request, api_key_override=api_key)
         supported_tasks = _task_entries()
         return {
             "task_count": sum(1 for task in supported_tasks if "task_name" in task),
             "supported_tasks": supported_tasks,
         }
 
-    @app.post("/predict")
-    async def predict(request: Request) -> dict[str, Any]:
-        payload = await _read_json_request(request)
+    tasks.__annotations__ = {"request": request_cls, "return": dict[str, Any]}
+    app.add_api_route("/tasks", tasks, methods=["GET"])
+
+    required_body = body_fn(...)
+
+    async def predict(request: Any, payload: dict[str, Any] = required_body) -> dict[str, Any]:
+        verify_inference_request_auth(request, api_key_override=api_key)
         task_name = payload.get("task_name")
         source = _task_source(task_name)
         sample = payload.get("sample", {})
         if not isinstance(sample, dict):
-            raise HTTPException(status_code=400, detail="sample must be a JSON object")
+            raise http_exception_cls(status_code=400, detail="sample must be a JSON object")
+        return await _dispatch_prediction(source, str(task_name), sample)
 
-        if source == CV_SOURCE:
-            result: dict[str, Any] = _get_cv_module()._predict(str(task_name), sample)
-            return result
-        if source == TEXT_SOURCE:
-            text_result: dict[str, Any] = await _get_text_module()._predict(str(task_name), sample)
-            return text_result
-        if source == GENETIC_SOURCE:
-            gene_result: dict[str, Any] = _get_genetic_module()._predict(str(task_name), sample)
-            return gene_result
-        ts_result: dict[str, Any] = _get_time_series_module().get_service().predict(str(task_name), sample)
-        return ts_result
+    predict.__annotations__ = {"request": request_cls, "payload": dict[str, Any], "return": dict[str, Any]}
+    app.add_api_route("/predict", predict, methods=["POST"])
 
-    @app.post("/predict/{task_name}")
-    async def predict_by_path(task_name: str, request: Request) -> dict[str, Any]:
-        payload = await _read_json_request(request)
+    async def predict_by_path(
+        task_name: str,
+        request: Any,
+        payload: dict[str, Any] = required_body,
+    ) -> dict[str, Any]:
+        verify_inference_request_auth(request, api_key_override=api_key)
         source = _task_source(task_name)
         sample = _normalize_path_payload(payload)
+        return await _dispatch_prediction(source, task_name, sample)
 
-        if source == CV_SOURCE:
-            result: dict[str, Any] = _get_cv_module()._predict(task_name, sample)
-            return result
-        if source == TEXT_SOURCE:
-            text_result: dict[str, Any] = await _get_text_module()._predict(task_name, sample)
-            return text_result
-        if source == GENETIC_SOURCE:
-            gene_result: dict[str, Any] = _get_genetic_module()._predict(task_name, sample)
-            return gene_result
-        ts_result: dict[str, Any] = _get_time_series_module().get_service().predict(task_name, sample)
-        return ts_result
+    predict_by_path.__annotations__ = {
+        "task_name": str,
+        "request": request_cls,
+        "payload": dict[str, Any],
+        "return": dict[str, Any],
+    }
+    app.add_api_route("/predict/{task_name}", predict_by_path, methods=["POST"])
 
-    @app.post("/internal/time-series/generate")
-    async def internal_time_series_generate(request: Request) -> dict[str, Any]:
-        payload = await _read_json_request(request)
+    async def internal_time_series_generate(
+        request: Any,
+        payload: dict[str, Any] = required_body,
+    ) -> dict[str, Any]:
+        verify_inference_request_auth(request, api_key_override=api_key)
         messages = payload.get("messages")
         if not isinstance(messages, list) or any(not isinstance(message, dict) for message in messages):
-            raise HTTPException(status_code=400, detail="messages must be an array of objects")
+            raise http_exception_cls(status_code=400, detail="messages must be an array of objects")
         max_new_tokens = payload.get("max_new_tokens", 512)
         if not isinstance(max_new_tokens, int):
-            raise HTTPException(status_code=400, detail="max_new_tokens must be an integer")
-        ts_module = _get_time_series_module()
-        generated: dict[str, Any] = await asyncio.to_thread(
-            ts_module.get_service().generate_messages,
-            messages,
-            max_new_tokens,
-        )
-        return generated
+            raise http_exception_cls(status_code=400, detail="max_new_tokens must be an integer")
+        return await asyncio.to_thread(_generate_time_series_sync, messages, max_new_tokens)
+
+    internal_time_series_generate.__annotations__ = {
+        "request": request_cls,
+        "payload": dict[str, Any],
+        "return": dict[str, Any],
+    }
+    app.add_api_route("/internal/time-series/generate", internal_time_series_generate, methods=["POST"])
 
     return app
 
 
-app = create_app()
+def __getattr__(name: str) -> Any:
+    global _cached_app
+    if name == "app":
+        if _cached_app is None:
+            _cached_app = create_app()
+        return _cached_app
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entrypoint for ``clinmaia inference.serve``."""
-    default_host = os.environ.get("CLINMAIA_INFERENCE_HOST") or os.environ.get("INFERENCE_HOST") or "0.0.0.0"
+    default_host = os.environ.get("CLINMAIA_INFERENCE_HOST") or os.environ.get("INFERENCE_HOST") or "127.0.0.1"
     default_port = int(os.environ.get("CLINMAIA_INFERENCE_PORT") or os.environ.get("INFERENCE_PORT") or "8020")
 
     parser = argparse.ArgumentParser(description="Serve the ClinMAIA Unified Modality Inference API.")
@@ -430,10 +558,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=default_port, help=f"Bind port (default: {default_port}).")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
-    configure_inference_environment()
-    import uvicorn
+    api_key = configured_inference_api_key()
+    if not is_loopback_host(args.host) and not api_key:
+        raise SystemExit(
+            f"Refusing to bind non-loopback host {args.host!r} without CLINMAIA_INFERENCE_API_KEY configured."
+        )
 
-    uvicorn.run(app, host=args.host, port=args.port)
+    configure_inference_environment()
+    try:
+        uvicorn = import_module("uvicorn")
+    except ModuleNotFoundError as exc:
+        raise RuntimeError(
+            "Uvicorn is required to serve clinmaia.inference. "
+            "Install optional dependencies with: uv sync --extra agent"
+        ) from exc
+
+    uvicorn.run(create_app(api_key=api_key or None), host=args.host, port=args.port)
     return 0
 
 

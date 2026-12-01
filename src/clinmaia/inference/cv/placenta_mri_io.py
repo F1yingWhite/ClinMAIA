@@ -1,14 +1,15 @@
-"""Placenta MRI HTTP request normalization and URI materialization helpers."""
+"""Placenta MRI HTTP request normalization and safe URI materialization helpers."""
 
 from __future__ import annotations
 
-import tempfile
-import urllib.parse
-import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, TypedDict
 
 from PIL import Image
+
+from ..media_security import materialize_media_uri, materialize_media_uris
 
 
 class PlacentaMriRequest(TypedDict, total=False):
@@ -29,21 +30,6 @@ PLACENTA_MRI_PHENOTYPE_OUTPUT_FIELDS = (
 )
 
 
-def materialize_uri(uri: str, suffix: str | None = None) -> str:
-    """Resolve local paths, ``file://`` URIs, and ``http(s)://`` URLs to a local path."""
-    parsed = urllib.parse.urlparse(uri.strip())
-    if parsed.scheme in ("http", "https"):
-        if suffix is None:
-            suffix = Path(parsed.path).suffix or ".bin"
-        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-            tmp_name = tmp.name
-        urllib.request.urlretrieve(uri, tmp_name)
-        return tmp_name
-    if parsed.scheme == "file":
-        return urllib.request.url2pathname(parsed.path)
-    return uri.strip()
-
-
 def normalize_placenta_mri_request(payload: dict[str, Any]) -> PlacentaMriRequest:
     raw_urls = payload.get("dicom_series_urls")
     if not isinstance(raw_urls, list) or not raw_urls:
@@ -61,22 +47,22 @@ def normalize_placenta_mri_request(payload: dict[str, Any]) -> PlacentaMriReques
 
 
 def load_image_from_uri(uri: str, *, max_size: int | None = None) -> Image.Image:
-    path = materialize_uri(uri)
-    with Image.open(path) as image:
+    """Safely load an RGB PIL image from an allowed local path or allowlisted URL."""
+    with materialize_media_uri(uri) as path, Image.open(path) as image:
         rgb = image.convert("RGB")
         if max_size is not None and max(rgb.size) > max_size:
             rgb.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
         return rgb.copy()
 
 
-def materialize_dicom_series(urls: list[str]) -> list[Path]:
-    paths: list[Path] = []
-    for url in urls:
-        local_path = Path(materialize_uri(url, suffix=".dcm"))
-        if not local_path.exists():
-            raise FileNotFoundError(f"DICOM path does not exist after materialize: {local_path}")
-        paths.append(local_path)
-    return paths
+@contextmanager
+def materialize_dicom_series(urls: list[str]) -> Iterator[list[Path]]:
+    """Safely materialize DICOM series URIs into a request-scoped temporary directory."""
+    with materialize_media_uris(urls, suffix=".dcm") as paths:
+        for local_path in paths:
+            if not local_path.exists():
+                raise FileNotFoundError(f"DICOM path does not exist after materialize: {local_path}")
+        yield paths
 
 
 def apply_request_metadata(phenotype: dict[str, Any], request: PlacentaMriRequest) -> dict[str, Any]:

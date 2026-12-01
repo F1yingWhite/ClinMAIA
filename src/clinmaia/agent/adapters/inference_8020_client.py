@@ -7,12 +7,13 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
-from urllib import error, request
+from urllib import error
 from uuid import uuid4
 
 import yaml
 
 from ..config import DEFAULT_UNIFIED_INFERENCE_URL
+from ..http_client import open_inference_request
 from ..state import ModelTaskResult
 
 REGISTRY_PATH = Path(__file__).resolve().parents[1] / "config" / "model_task_registry.yaml"
@@ -284,15 +285,15 @@ class RegistryInferenceClient:
             raise ModelTaskRegistryError(f"unsupported model task method: {spec.method}")
         endpoint = spec.endpoint if spec.endpoint.startswith("http") else f"{self.base_url}{spec.endpoint}"
         payload = json.dumps(sample, ensure_ascii=False, default=str).encode("utf-8")
-        http_request = request.Request(
-            endpoint,
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
         timeout_seconds = timeout if timeout is not None else spec.timeout_ms / 1000
         try:
-            with request.urlopen(http_request, timeout=timeout_seconds) as response:
+            with open_inference_request(
+                endpoint,
+                payload,
+                allowed_base_url=self.base_url,
+                timeout=timeout_seconds,
+                method="POST",
+            ) as response:
                 decoded = response.read().decode("utf-8")
         except error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="ignore")

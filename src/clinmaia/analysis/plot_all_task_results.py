@@ -43,7 +43,14 @@ def load_plot_dependencies() -> None:
     load_workbook = openpyxl_load_workbook
 
 
-ROOT = find_repo_root(Path(__file__))
+def _default_root() -> Path:
+    try:
+        return find_repo_root(Path(__file__))
+    except FileNotFoundError:
+        return Path.cwd()
+
+
+ROOT = _default_root()
 
 # ---------------------------------------------------------------------------
 # constants

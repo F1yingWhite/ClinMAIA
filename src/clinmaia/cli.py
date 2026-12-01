@@ -44,6 +44,7 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "agent.run": ("clinmaia.agent.runner", "main"),
     "rag.serve": ("clinmaia.rag.server", "main"),
     "rag.chunk": ("clinmaia.rag.chunking", "main"),
+    "rag.index": ("clinmaia.rag.indexer", "main"),
     "rag.retrieve": ("clinmaia.rag.retrieve", "main"),
     "inference.serve": ("clinmaia.inference.app", "main"),
 }

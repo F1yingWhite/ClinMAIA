@@ -3,9 +3,6 @@
 from __future__ import annotations
 
 import importlib
-import tempfile
-import urllib.parse
-import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -13,30 +10,17 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
+from ..media_security import materialize_media_uri
 from .placenta_mri_io import load_image_from_uri, normalize_placenta_mri_request
 from .placenta_mri_montage import build_montage_from_dicom_urls
 from .vlm_runtime import run_cv_vlm_api_task, run_mri_report_generation
 
 
-def _materialize_uri(uri: str, suffix: str | None = None) -> str:
-    parsed = urllib.parse.urlparse(str(uri).strip())
-    if parsed.scheme in ("http", "https"):
-        if suffix is None:
-            suffix = Path(parsed.path).suffix or ".bin"
-        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-            tmp_name = tmp.name
-        urllib.request.urlretrieve(uri, tmp_name)
-        return tmp_name
-    if parsed.scheme == "file":
-        return urllib.request.url2pathname(parsed.path)
-    return str(uri).strip()
-
-
-def _open_medical_rgb_image(path: str) -> Image.Image:
-    """Read a standard image or single DICOM slice as PIL RGB."""
+def _open_medical_rgb_image(path: Path) -> Image.Image:
+    """Read a standard image or single DICOM slice as an in-memory PIL RGB copy."""
     try:
         pydicom = importlib.import_module("pydicom")
-        ds = pydicom.dcmread(path)
+        ds = pydicom.dcmread(str(path))
         if hasattr(ds, "PixelData"):
             arr = ds.pixel_array.astype(np.float32)
             if arr.ndim > 2:
@@ -56,12 +40,14 @@ def _open_medical_rgb_image(path: str) -> Image.Image:
     except Exception:
         pass
 
-    return Image.open(path).convert("RGB")
+    with Image.open(path) as img:
+        return img.convert("RGB").copy()
 
 
 def _load_image_from_url(image_url: str) -> Image.Image:
-    path = _materialize_uri(image_url, suffix=Path(str(image_url)).suffix or ".dcm")
-    return _open_medical_rgb_image(path)
+    suffix = Path(str(image_url)).suffix or ".dcm"
+    with materialize_media_uri(image_url, suffix=suffix) as local_path:
+        return _open_medical_rgb_image(local_path)
 
 
 def _run_single_image_task(api_task: str, image_url: str, **kwargs: Any) -> dict[str, Any]:

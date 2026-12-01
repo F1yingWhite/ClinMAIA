@@ -100,6 +100,7 @@ uv run --no-sync clinmaia agent.run --help
 uv run --no-sync clinmaia agent.serve --help
 uv run --no-sync clinmaia rag.serve --help
 uv run --no-sync clinmaia rag.chunk --help
+uv run --no-sync clinmaia rag.index --help
 uv run --no-sync clinmaia rag.retrieve --help
 uv run --no-sync clinmaia inference.serve --help
 uv run --no-sync clinmaia train.lora --help
@@ -110,9 +111,10 @@ uv run --no-sync clinmaia eval.general-obstetrics --help
 
 ### Offline synthetic quickstarts
 
-Run the MDT Evidence Processor and deterministic Clinical Planner guardrails locally on the synthetic maternal-fetal case without calling an LLM server:
+Install the `agent` extra, then run the MDT Evidence Processor and deterministic Clinical Planner guardrails locally on the synthetic maternal-fetal case without calling an LLM server:
 
 ```bash
+uv sync --locked --extra agent
 uv run --no-sync clinmaia agent.run --input examples/mdt/demo_case.synthetic.json --dry-run
 ```
 
@@ -126,12 +128,14 @@ All files under [examples/](examples/README.md) are synthetic, including [exampl
 
 ### Multi-agent MDT, RAG and modality serving
 
-Configure local model, LoRA adapter, corpus and endpoint paths using [cfg/serving/mdt_system.env.example](cfg/serving/mdt_system.env.example), then start the services as needed:
+Configure local model, LoRA adapter, corpus (`CLINMAIA_RAG_CORPUS_DIR`) and endpoint paths using [cfg/serving/mdt_system.env.example](cfg/serving/mdt_system.env.example), then start the services as needed:
 
-- Four-specialty vLLM server: `scripts/serving/serve_four_specialties.sh` (see [cfg/README.md](cfg/README.md)).
-- Unified modality inference service: `uv run --no-sync clinmaia inference.serve` (Text, Imaging/CV 13 tasks, Time-series and Genetics dispatcher).
-- HippoRAG corpus chunking, CLI retrieval and service: `clinmaia rag.chunk`, `clinmaia rag.retrieve` and `clinmaia rag.serve`.
+- Four-specialty vLLM server: `scripts/serving/serve_four_specialties.sh` serves the four specialty LoRAs (`maternal-medicine-specialist`, `fetal-medicine-specialist`, `general-obstetrics-specialist`, `neonatology-specialist`) on `:28086` (`MDT_PREDICTION_VLLM_BASE_URL`), separate from the base LLM on `:28082` (see [cfg/README.md](cfg/README.md)).
+- Unified modality inference service: `uv run --no-sync clinmaia inference.serve` (Text, Imaging/CV 13 tasks, Time-series and Genetics dispatcher; set `CLINMAIA_ALLOWED_MEDIA_ROOT` for local CV media files).
+- HippoRAG corpus chunking, offline graph indexing, CLI retrieval and service: `clinmaia rag.chunk`, `clinmaia rag.index`, `clinmaia rag.retrieve` and `clinmaia rag.serve` (using `CLINMAIA_RAG_CORPUS_DIR`).
 - MDT orchestrator service and CLI runner (including longitudinal updates via `--prior-state` or `POST /mdt/update`): `clinmaia agent.serve` and `clinmaia agent.run`.
+
+All FastAPI services default to `127.0.0.1` and require `CLINMAIA_AGENT_API_KEY` or `CLINMAIA_INFERENCE_API_KEY` when binding to non-loopback addresses.
 
 ### Training
 

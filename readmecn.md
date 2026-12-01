@@ -98,6 +98,7 @@ uv run --no-sync clinmaia agent.run --help
 uv run --no-sync clinmaia agent.serve --help
 uv run --no-sync clinmaia rag.serve --help
 uv run --no-sync clinmaia rag.chunk --help
+uv run --no-sync clinmaia rag.index --help
 uv run --no-sync clinmaia rag.retrieve --help
 uv run --no-sync clinmaia inference.serve --help
 uv run --no-sync clinmaia train.lora --help
@@ -108,9 +109,10 @@ uv run --no-sync clinmaia eval.general-obstetrics --help
 
 ### 离线合成样例快速体验
 
-无需连接大模型服务，直接在合成母胎病例上运行 MDT 证据处理器与临床规划器确定性护栏：
+先安装 `agent` 扩展依赖，再在合成母胎病例上离线运行 MDT 证据处理器与临床规划器确定性护栏（无需连接大模型服务）：
 
 ```bash
+uv sync --locked --extra agent
 uv run --no-sync clinmaia agent.run --input examples/mdt/demo_case.synthetic.json --dry-run
 ```
 
@@ -124,12 +126,14 @@ uv run --no-sync clinmaia text demo --out outputs/examples/demo_metrics.json
 
 ### 多智能体 MDT、RAG 与模态服务
 
-参考 [cfg/serving/mdt_system.env.example](cfg/serving/mdt_system.env.example) 配置本地模型、LoRA 适配器、知识库与端点路径，按需启动以下服务：
+参考 [cfg/serving/mdt_system.env.example](cfg/serving/mdt_system.env.example) 配置本地模型、LoRA 适配器、语料目录（`CLINMAIA_RAG_CORPUS_DIR`）与端点路径，按需启动以下服务：
 
-- 四专科 vLLM 服务：`scripts/serving/serve_four_specialties.sh`（说明见 [cfg/README.md](cfg/README.md)）。
-- 统一模态推理服务：`uv run --no-sync clinmaia inference.serve`（文本、影像/CV 13 项任务、时间序列与遗传分发器）。
-- HippoRAG 语料分块、命令行检索与检索服务：`clinmaia rag.chunk`、`clinmaia rag.retrieve` 与 `clinmaia rag.serve`。
+- 四专科 vLLM 服务：`scripts/serving/serve_four_specialties.sh` 在 `:28086`（`MDT_PREDICTION_VLLM_BASE_URL`）提供四个专科 LoRA（`maternal-medicine-specialist`、`fetal-medicine-specialist`、`general-obstetrics-specialist`、`neonatology-specialist`），与 `:28082` 上的基座 LLM 服务独立（详见 [cfg/README.md](cfg/README.md)）。
+- 统一模态推理服务：`uv run --no-sync clinmaia inference.serve`（文本、影像/CV 13 项任务、时间序列与遗传分发器；读取本地 CV 影像文件时需配置 `CLINMAIA_ALLOWED_MEDIA_ROOT`）。
+- HippoRAG 语料分块、离线图索引、命令行检索与检索服务：`clinmaia rag.chunk`、`clinmaia rag.index`、`clinmaia rag.retrieve` 与 `clinmaia rag.serve`（读取 `CLINMAIA_RAG_CORPUS_DIR`）。
 - MDT 编排服务与命令行运行器（支持通过 `--prior-state` 或 `POST /mdt/update` 执行纵向病例更新）：`clinmaia agent.serve` 与 `clinmaia agent.run`。
+
+所有 FastAPI 服务默认仅绑定 `127.0.0.1`；若需绑定非回环地址，必须设置 `CLINMAIA_AGENT_API_KEY` 或 `CLINMAIA_INFERENCE_API_KEY`。
 
 ### 训练
 

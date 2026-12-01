@@ -54,13 +54,24 @@ def completed_indices(path, rows, task):
     return done
 
 
+def row_metadata(row):
+    """Return a row's metadata mapping, normalizing absent or null metadata to {}."""
+    metadata = row.get("metadata")
+    if metadata is None:
+        return {}
+    if not isinstance(metadata, dict):
+        raise ValueError("Text task metadata must be an object")
+    return metadata
+
+
 def validate_inference_rows(rows, task):
     """Reject reference-bearing records before inference or resume processing."""
     if task not in TASK_INSTRUCTIONS:
         raise ValueError(f"Unsupported text inference task: {task}")
     protected = {"output", "answer", "gold", "gold_positive", "gold_mask", "target", "target_text", "label", "labels"}
     for index, row in enumerate(rows):
-        if protected.intersection(row) or protected.intersection(row.get("metadata", {})):
+        metadata = row_metadata(row)
+        if protected.intersection(row) or protected.intersection(metadata):
             raise ValueError(f"Inference requires input-only records; protected reference field at row {index}")
         try:
             resolve_text_task(row, expected=task)
@@ -68,8 +79,6 @@ def validate_inference_rows(rows, task):
             raise ValueError(f"Inference task differs at row {index}: {exc}") from exc
         frozen_identity(row)
     identifiers = [identity(row) for row in rows]
-    if any(type(identifier) not in (int, str) or identifier == "" for identifier in identifiers):
-        raise ValueError("Inference requires an explicit integer or nonempty string idx/original_idx on every row")
     if len(set(identifiers)) != len(identifiers):
         raise ValueError("Inference requires unique stable case indices")
 
@@ -133,25 +142,57 @@ def select_rows(rows, indices=None):
     return [rows[i] for i in indices]
 
 
-def identity(row):
-    value = row.get("original_idx", row.get("idx"))
-    if type(value) not in (int, str) or value == "":
-        raise ValueError("Case identity must be an explicit integer or nonempty string idx/original_idx")
-    return value
+def identity(row, *, prefer_frozen=False):
+    fields = (
+        ("frozen_idx", "case_id", "original_idx", "idx", "id")
+        if prefer_frozen
+        else ("original_idx", "idx", "id", "frozen_idx", "case_id")
+    )
+    metadata = row_metadata(row)
+    for field in fields:
+        for source in (row, metadata):
+            if field in source and source[field] is not None:
+                value = source[field]
+                if type(value) not in (int, str) or value == "":
+                    raise ValueError(
+                        "Case identity must be an explicit integer or nonempty string "
+                        "frozen_idx/case_id/original_idx/idx/id"
+                    )
+                return value
+    raise ValueError(
+        "Case identity must be an explicit integer or nonempty string frozen_idx/case_id/original_idx/idx/id"
+    )
 
 
 def frozen_identity(row):
-    value = row.get("frozen_idx", row.get("metadata", {}).get("frozen_idx"))
+    metadata = row_metadata(row)
+    value = row.get("frozen_idx")
+    if value is None:
+        value = metadata.get("frozen_idx")
     if value is not None and (type(value) not in (int, str) or value == ""):
         raise ValueError("Frozen case identity must be an integer or nonempty string when present")
     return value
+
+
+def index_rows_by_identity(rows, *, label="rows", prefer_frozen=False):
+    """Index rows by typed stable sample identity, rejecting empty or duplicate populations."""
+    if not rows:
+        raise ValueError(f"Empty {label}")
+    indexed = {}
+    for row in rows:
+        key = identity(row, prefer_frozen=prefer_frozen)
+        typed_key = (type(key), key)
+        if typed_key in indexed:
+            raise ValueError(f"Duplicate sample index in {label}: {key!r}")
+        indexed[typed_key] = row
+    return indexed
 
 
 def validate_alignment(first, second):
     if not first or len(first) != len(second):
         raise ValueError("Different or empty sample populations")
     first_ids = [identity(row) for row in first]
-    if any(i is None for i in first_ids) or len(set(first_ids)) != len(first_ids):
+    if len(set(first_ids)) != len(first_ids):
         raise ValueError("Missing or duplicate sample indices")
     second_ids = [identity(row) for row in second]
     if any(type(a) is not type(b) or a != b for a, b in zip(first_ids, second_ids, strict=True)):

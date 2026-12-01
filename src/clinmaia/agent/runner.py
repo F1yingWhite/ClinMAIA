@@ -8,10 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .config import MAX_MDT_AGENTS
-from .evidence_store import EvidenceProcessor
-from .orchestrator import run_mdt_case_sync, update_mdt_case_sync
-from .planner_guardrails import apply_planner_guardrails
+DEFAULT_MAX_MDT_AGENTS = 4
 
 
 def _load_case_payload(input_path: Path) -> tuple[dict[str, Any], str, str | None, int | None, int | None]:
@@ -34,7 +31,7 @@ def _load_case_payload(input_path: Path) -> tuple[dict[str, Any], str, str | Non
     return (
         payload,
         str(payload.get("user_request") or ""),
-        payload.get("case_id") or payload.get("medical_record_no"),
+        payload.get("case_id"),
         None,
         None,
     )
@@ -89,6 +86,9 @@ def _build_summary(result: Any, *, input_path: Path, user_request: str) -> dict[
 
 
 def _run_dry_preview(case_data: dict[str, Any], *, case_id: str | None, user_request: str) -> dict[str, Any]:
+    from .evidence_store import EvidenceProcessor
+    from .planner_guardrails import apply_planner_guardrails
+
     store = EvidenceProcessor()
     brief = store.add_case(case_data, case_id=case_id, user_request=user_request)
     guardrail_result = apply_planner_guardrails(
@@ -128,7 +128,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--case-id", default=None, help="Override case identifier.")
     parser.add_argument("--max-rounds", type=int, default=None, help="Maximum coordinator consultation rounds.")
     parser.add_argument(
-        "--max-selected-agents", type=int, default=None, help=f"Maximum specialties (1..{MAX_MDT_AGENTS})."
+        "--max-selected-agents", type=int, default=None, help=f"Maximum specialties (1..{DEFAULT_MAX_MDT_AGENTS})."
     )
     parser.add_argument(
         "--dry-run",
@@ -144,11 +144,6 @@ def main(argv: list[str] | None = None) -> int:
     user_request = args.user_request if args.user_request is not None else file_request
     case_id = args.case_id if args.case_id is not None else file_case_id
     max_rounds = args.max_rounds if args.max_rounds is not None else (file_rounds if file_rounds is not None else 1)
-    max_selected_agents = (
-        args.max_selected_agents
-        if args.max_selected_agents is not None
-        else (file_agents if file_agents is not None else MAX_MDT_AGENTS)
-    )
 
     if args.dry_run:
         preview = _run_dry_preview(case_data, case_id=case_id, user_request=user_request)
@@ -159,6 +154,15 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(rendered)
         return 0
+
+    from .config import MAX_MDT_AGENTS
+    from .orchestrator import run_mdt_case_sync, update_mdt_case_sync
+
+    max_selected_agents = (
+        args.max_selected_agents
+        if args.max_selected_agents is not None
+        else (file_agents if file_agents is not None else MAX_MDT_AGENTS)
+    )
 
     if args.prior_state is not None:
         prior_state = json.loads(args.prior_state.read_text(encoding="utf-8-sig"))

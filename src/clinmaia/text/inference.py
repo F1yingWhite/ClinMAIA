@@ -11,7 +11,15 @@ from clinmaia.text.config import (
     PROMPT_VERSION,
     TASK_INSTRUCTIONS,
 )
-from clinmaia.text.io import identity, read_jsonl, source_record, validate_inference_rows, write_json, write_jsonl
+from clinmaia.text.io import (
+    frozen_identity,
+    identity,
+    read_jsonl,
+    source_record,
+    validate_inference_rows,
+    write_json,
+    write_jsonl,
+)
 from clinmaia.text.metrics import TASKS
 
 
@@ -117,7 +125,7 @@ def score_rows(rows, task, model, processor, tokenizer, max_length=1536):
         encoded = prompt_ids(processor, tokenizer, prompt_row)
         logps = [mean_continuation_logp(model, encoded, answer, max_length) for answer in tokens]
         record = {"task": task, "idx": i, "original_idx": identity(row)}
-        frozen = row.get("frozen_idx", row.get("metadata", {}).get("frozen_idx"))
+        frozen = frozen_identity(row)
         if frozen is not None:
             record["frozen_idx"] = frozen
         if choices:

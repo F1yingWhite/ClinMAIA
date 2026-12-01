@@ -52,6 +52,7 @@ class RagServiceConfig:
     host: str
     port: int
     preload: bool
+    corpus_dir: Path | None = None
     retrieval_top_k: int = 3
     qa_top_k: int = 3
     linking_top_k: int = 5
@@ -65,7 +66,11 @@ class RagServiceConfig:
 def load_rag_config() -> RagServiceConfig:
     """Load HippoRAG configuration from ``CLINMAIA_RAG_*`` / ``RAG_*`` environment variables."""
     work_dir_raw = _env_first("CLINMAIA_RAG_WORK_DIR", "RAG_WORK_DIR", "CLINMAIA_RAG_DATA_ROOT", "RAG_DATABASE_ROOT")
-    work_dir = Path(work_dir_raw).expanduser() if work_dir_raw else Path.cwd()
+    work_dir = Path(work_dir_raw).expanduser().resolve() if work_dir_raw else Path.cwd().resolve()
+    corpus_dir_raw = _env_first("CLINMAIA_RAG_CORPUS_DIR", "RAG_CORPUS_DIR")
+    corpus_dir = Path(corpus_dir_raw).expanduser() if corpus_dir_raw else None
+    if corpus_dir is not None and not corpus_dir.is_absolute():
+        corpus_dir = (work_dir / corpus_dir).resolve()
     return RagServiceConfig(
         work_dir=work_dir,
         save_dir=_env_first("CLINMAIA_RAG_SAVE_DIR", "RAG_SAVE_DIR", default="./rag_cache"),
@@ -84,9 +89,10 @@ def load_rag_config() -> RagServiceConfig:
         mode=_env_first("CLINMAIA_RAG_MODE", "RAG_MODE", default="text"),
         index_llm_name=_env_first("CLINMAIA_RAG_INDEX_LLM_NAME", "RAG_INDEX_LLM_NAME", default="gpt-5.4"),
         rerank_mode=_env_first("CLINMAIA_RAG_RERANK_MODE", "RAG_RERANK_MODE", default="vector").lower(),
-        host=_env_first("CLINMAIA_RAG_HOST", "RAG_SERVICE_HOST", default="0.0.0.0"),
+        host=_env_first("CLINMAIA_RAG_HOST", "RAG_SERVICE_HOST", default="127.0.0.1"),
         port=_env_int("CLINMAIA_RAG_PORT", "RAG_SERVICE_PORT", default=8040),
         preload=_env_bool("CLINMAIA_RAG_PRELOAD", "RAG_SERVICE_PRELOAD", default=True),
+        corpus_dir=corpus_dir,
         retrieval_top_k=_env_int("CLINMAIA_RAG_TOP_K", "RAG_RETRIEVAL_TOP_K", default=3),
         qa_top_k=_env_int("CLINMAIA_RAG_QA_TOP_K", "RAG_QA_TOP_K", default=3),
         linking_top_k=_env_int("CLINMAIA_RAG_LINKING_TOP_K", "RAG_LINKING_TOP_K", default=5),

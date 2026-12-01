@@ -27,7 +27,14 @@ def load_plot_dependencies() -> None:
     plt = pyplot
 
 
-ROOT = find_repo_root(Path(__file__))
+def _default_root() -> Path:
+    try:
+        return find_repo_root(Path(__file__))
+    except FileNotFoundError:
+        return Path.cwd()
+
+
+ROOT = _default_root()
 DEFAULT_METRIC_CSV = ROOT / "outputs" / "eval" / "base_model_one_metric_per_task.csv"
 DEFAULT_PARSE_CSV = ROOT / "outputs" / "eval" / "base_model_parse_summary.csv"
 DEFAULT_OUT_DIR = ROOT / "outputs" / "figures"

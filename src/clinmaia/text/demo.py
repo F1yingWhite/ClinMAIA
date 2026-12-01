@@ -14,11 +14,21 @@ from clinmaia.text.metrics import (
 )
 
 
+def _examples_text_dir() -> Path:
+    checkout_dir = ROOT / "examples" / "text"
+    if checkout_dir.is_dir():
+        return checkout_dir
+    packaged_dir = Path(__file__).resolve().parents[1] / "_examples" / "text"
+    if packaged_dir.is_dir():
+        return packaged_dir
+    raise FileNotFoundError(f"Could not find text demo examples in {checkout_dir} or {packaged_dir}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, default=Path("results/demo_metrics.json"))
     args = parser.parse_args()
-    root = ROOT / "examples" / "text"
+    root = _examples_text_dir()
     rows = read_jsonl(root / "binary_scores.jsonl")
     result = {
         "data_type": "synthetic_examples",

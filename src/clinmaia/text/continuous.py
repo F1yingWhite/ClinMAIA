@@ -6,8 +6,12 @@ import numpy as np
 
 from clinmaia.text.config import BINARY_LABELS, resolve_text_task
 from clinmaia.text.evaluation import join_references
-from clinmaia.text.io import read_jsonl, source_record, write_json
+from clinmaia.text.io import identity, read_jsonl, source_record, write_json
 from clinmaia.text.metrics import best_macro_threshold, binary_metrics
+
+
+def _snapshot_case_id(row):
+    return identity(row, prefer_frozen=True)
 
 
 def evaluate_snapshots(snapshots, threshold=0.5, common_only=False, choose_threshold=False):
@@ -17,8 +21,11 @@ def evaluate_snapshots(snapshots, threshold=0.5, common_only=False, choose_thres
     for point, rows in snapshots.items():
         indexed = {}
         for row in rows:
-            identifier = row.get("frozen_idx", row.get("case_id", row.get("original_idx")))
-            if identifier is None or identifier in indexed:
+            try:
+                identifier = _snapshot_case_id(row)
+            except ValueError as exc:
+                raise ValueError(f"Missing or duplicate frozen case ID at {point}") from exc
+            if identifier in indexed:
                 raise ValueError(f"Missing or duplicate frozen case ID at {point}")
             y = int(row["gold_positive"])
             if y not in [0, 1] or (identifier in gold and gold[identifier] != y):
@@ -74,7 +81,9 @@ def main():
                 raise ValueError(f"Snapshot task differs at {point}, row {index}: {exc}") from exc
     if args.references:
         references = read_jsonl(args.references)
-        snapshots = {name: join_references(rows, references, args.task) for name, rows in snapshots.items()}
+        snapshots = {
+            name: join_references(rows, references, args.task, allow_subset=True) for name, rows in snapshots.items()
+        }
     elif any("gold_positive" not in row for rows in snapshots.values() for row in rows):
         parser.error("Input-only score snapshots require --references during evaluation")
     result = evaluate_snapshots(

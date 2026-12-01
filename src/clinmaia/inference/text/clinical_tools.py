@@ -5,11 +5,13 @@ from __future__ import annotations
 import asyncio
 import difflib
 import importlib
+import ipaddress
 import json
 import os
 import re
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 LACTMED_SAFETY_SYSTEM_PROMPT = """你是一名专业的母胎医学专家和临床药师。
 请根据提供的 LactMed 数据库检索结果，为用户查询的药物生成哺乳期用药安全评估报告。
@@ -123,6 +125,28 @@ def _search_drugs(query: str, records: list[dict[str, Any]], top_k: int = 1, min
     return results[:top_k]
 
 
+def _is_loopback_endpoint(base_url: str) -> bool:
+    parsed = urlsplit(base_url.strip())
+    hostname = (parsed.hostname or "").strip().lower()
+    if hostname in {"localhost", "127.0.0.1", "::1"}:
+        return True
+    try:
+        return bool(ipaddress.ip_address(hostname).is_loopback)
+    except ValueError:
+        return False
+
+
+def _validate_llm_base_url(base_url: str) -> None:
+    if _is_loopback_endpoint(base_url):
+        return
+    allow_remote = os.environ.get("CLINMAIA_ALLOW_REMOTE_LLM", "").strip().lower() in {"1", "true", "yes", "on"}
+    if not allow_remote:
+        raise PermissionError(
+            f"Refusing to send clinical text to non-loopback LLM endpoint {base_url!r}; "
+            "set CLINMAIA_ALLOW_REMOTE_LLM=1 to explicitly authorize remote endpoints."
+        )
+
+
 def _call_openai_chat_sync(messages: list[dict[str, str]], *, max_tokens: int = 2000) -> str:
     try:
         openai_mod = importlib.import_module("openai")
@@ -138,6 +162,7 @@ def _call_openai_chat_sync(messages: list[dict[str, str]], *, max_tokens: int = 
         "OPENAI_BASE_URL",
         default="http://127.0.0.1:28082/v1",
     )
+    _validate_llm_base_url(base_url)
     api_key = _env_first(
         "CLINMAIA_LLM_API_KEY",
         "MDT_WORKER_VLLM_API_KEY",
@@ -328,10 +353,8 @@ async def interpret_excel_lab_report(arguments: dict[str, Any]) -> dict[str, Any
 
     patient_id = arguments.get("patient_id") or arguments.get("patid")
     clinical_context = _clean_text(arguments.get("clinical_context"))
-    lines = []
-    if patient_id:
-        lines.append(f"患者标识: {patient_id}")
-    lines.extend(["=== 临床背景 ===", clinical_context or "未提供详细临床背景。", "", "=== 检验/检查记录 ==="])
+    # Never include caller patient identifiers in prompts dispatched to the LLM.
+    lines = ["=== 临床背景 ===", clinical_context or "未提供详细临床背景。", "", "=== 检验/检查记录 ==="]
     for rec in normalized_records:
         lines.append(
             " | ".join(

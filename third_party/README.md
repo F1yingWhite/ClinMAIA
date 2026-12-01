@@ -6,7 +6,7 @@
 uv sync --locked --extra timeseries
 ```
 
-The bundled source retains Salesforce attribution and Apache 2.0 notices; see [LICENSE.txt](uni2ts/LICENSE.txt). Its `__about__.py` declares version `2.0.0`; an exact upstream commit is not recorded.
+The bundled source retains Salesforce attribution and Apache 2.0 notices; see [LICENSE.txt](uni2ts/LICENSE.txt). Its `__about__.py` declares version `2.0.0`; the exact upstream commit hash was not recorded in the original vendor snapshot. The deterministic SHA-256 tree digest of the 17 vendored source files under `third_party/uni2ts/src/uni2ts` (computed over sorted `<sha256>  <relpath>\n` lines) is `e1303236f2fb082b2b868b388986d8e4f97f20b5f3adafb3da0e077388bd2c6b`.
 
 Local modifications to the bundled core:
 

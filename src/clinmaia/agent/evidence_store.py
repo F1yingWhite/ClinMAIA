@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import copy
+import hmac
 import json
 import re
+import secrets
+import threading
 import uuid
 from collections.abc import Iterable
 from typing import Any, cast
@@ -280,14 +284,156 @@ def detect_case_phase(
     )
 
 
+class CaseAccessDeniedError(PermissionError):
+    """Raised when a caller lacks a valid per-case token or admin authorization."""
+
+
+_FORBIDDEN_SNAPSHOT_KEYS = frozenset(
+    {
+        "ground_truth",
+        "labels",
+        "label",
+        "labels_hidden",
+        "target",
+        "supervision",
+        "label_value",
+        "label_source",
+        "reference_standard",
+        "evaluation_hint",
+        "expected_output",
+    }
+)
+
+
+def _scrub_snapshot_fields(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _scrub_snapshot_fields(v) for k, v in value.items() if k not in _FORBIDDEN_SNAPSHOT_KEYS}
+    if isinstance(value, list):
+        return [_scrub_snapshot_fields(item) for item in value]
+    return copy.deepcopy(value)
+
+
 class EvidenceStore:
     def __init__(self) -> None:
+        self._lock = threading.RLock()
         self._raw_cases: dict[str, dict[str, Any]] = {}
+        self._filtered_cases: dict[str, dict[str, Any]] = {}
         self._structured_cases: dict[str, dict[str, Any]] = {}
         self._briefs: dict[str, CaseBrief] = {}
         self._items: dict[str, list[EvidenceItem]] = {}
         self._clinical_items: dict[str, list[EvidenceItem]] = {}
         self._evidence_requests: dict[str, list[EvidenceRequest]] = {}
+        self._case_tokens: dict[str, str] = {}
+
+    def _assert_authorized_locked(self, case_id: str, *, case_token: str | None, is_admin: bool) -> None:
+        if is_admin:
+            return
+        expected = self._case_tokens.get(case_id)
+        if not expected or not case_token or not hmac.compare_digest(expected, case_token.strip()):
+            raise CaseAccessDeniedError(f"access denied for case: {case_id}")
+
+    def has_case(self, case_id: str) -> bool:
+        with self._lock:
+            return case_id in self._briefs
+
+    def get_case_token(self, case_id: str) -> str | None:
+        with self._lock:
+            return self._case_tokens.get(case_id)
+
+    def verify_case_token(self, case_id: str, token: str | None) -> bool:
+        with self._lock:
+            expected = self._case_tokens.get(case_id)
+        if not expected or not token:
+            return False
+        return hmac.compare_digest(expected, token.strip())
+
+    def get_filtered_case_data(self, case_id: str) -> dict[str, Any]:
+        with self._lock:
+            return copy.deepcopy(self._filtered_cases.get(case_id, {}))
+
+    def create_case_atomic(
+        self,
+        case_data: dict[str, Any],
+        *,
+        case_id: str | None = None,
+        user_request: str = "",
+        allow_overwrite: bool = False,
+    ) -> tuple[CaseBrief, str]:
+        """Atomically check existence, ingest case data, and mint a per-case access token."""
+        with self._lock:
+            resolved_id = str(case_id).strip() if case_id and str(case_id).strip() else f"case_{uuid.uuid4().hex}"
+            if not allow_overwrite and resolved_id in self._briefs:
+                raise FileExistsError(f"case already exists: {resolved_id}")
+            brief = self.add_case(case_data, case_id=resolved_id, user_request=user_request)
+            token = self._case_tokens[brief.case_id]
+            return brief, token
+
+    def authorize_and_create_or_replace_case(
+        self,
+        case_data: dict[str, Any],
+        *,
+        case_id: str | None = None,
+        user_request: str = "",
+        case_token: str | None = None,
+        is_admin: bool = False,
+    ) -> tuple[CaseBrief, str]:
+        """Atomically verify authorization (if replacing) and create/replace a case under self._lock."""
+        with self._lock:
+            resolved_id = str(case_id).strip() if case_id and str(case_id).strip() else f"case_{uuid.uuid4().hex}"
+            if resolved_id in self._briefs:
+                self._assert_authorized_locked(resolved_id, case_token=case_token, is_admin=is_admin)
+            brief = self.add_case(case_data, case_id=resolved_id, user_request=user_request)
+            token = self._case_tokens[brief.case_id]
+            return brief, token
+
+    def authorize_and_get_brief(
+        self, case_id: str, *, case_token: str | None = None, is_admin: bool = False
+    ) -> CaseBrief:
+        with self._lock:
+            self._assert_authorized_locked(case_id, case_token=case_token, is_admin=is_admin)
+            return self.get_brief(case_id)
+
+    def authorize_and_query(
+        self, query: EvidenceQuery, *, case_token: str | None = None, is_admin: bool = False
+    ) -> list[EvidenceItem]:
+        with self._lock:
+            self._assert_authorized_locked(query.case_id, case_token=case_token, is_admin=is_admin)
+            return self.query(query)
+
+    def authorize_and_get_item(
+        self, case_id: str, evidence_id: str, *, case_token: str | None = None, is_admin: bool = False
+    ) -> EvidenceItem:
+        with self._lock:
+            self._assert_authorized_locked(case_id, case_token=case_token, is_admin=is_admin)
+            return self.get_item(case_id, evidence_id)
+
+    def authorize_and_add_request(
+        self, case_id: str, request: EvidenceRequest, *, case_token: str | None = None, is_admin: bool = False
+    ) -> EvidenceRequest:
+        with self._lock:
+            self._assert_authorized_locked(case_id, case_token=case_token, is_admin=is_admin)
+            return self.add_evidence_request(case_id, request)
+
+    def authorize_and_list_requests(
+        self, case_id: str, *, status: str | None = None, case_token: str | None = None, is_admin: bool = False
+    ) -> list[EvidenceRequest]:
+        with self._lock:
+            self._assert_authorized_locked(case_id, case_token=case_token, is_admin=is_admin)
+            return self.list_evidence_requests(case_id, status=status)
+
+    def authorize_and_update_request(
+        self,
+        case_id: str,
+        request_id: str,
+        status: str,
+        *,
+        evidence_refs: list[str] | None = None,
+        case_token: str | None = None,
+        is_admin: bool = False,
+    ) -> EvidenceRequest:
+        with self._lock:
+            self._assert_authorized_locked(case_id, case_token=case_token, is_admin=is_admin)
+            return self.update_evidence_request_status(case_id, request_id, status, evidence_refs=evidence_refs)
 
     def add_case(
         self,
@@ -300,14 +446,14 @@ class EvidenceStore:
             raise TypeError("case_data must be a JSON object")
         raw_payload = case_data
         if isinstance(case_data.get("userData"), dict):
-            case_data = case_data["userData"]
-        case_id = case_id or str(
-            raw_payload.get("case_id")
-            or raw_payload.get("medicalRecordNo")
-            or case_data.get("case_id")
-            or case_data.get("medicalRecordNo")
-            or uuid.uuid4()
-        )
+            outer_meta = {k: v for k, v in case_data.items() if k != "userData"}
+            inner = dict(case_data["userData"])
+            if isinstance(outer_meta.get("prediction_inputs"), dict) and isinstance(
+                inner.get("prediction_inputs"), dict
+            ):
+                inner["prediction_inputs"] = {**outer_meta["prediction_inputs"], **inner["prediction_inputs"]}
+            case_data = {**outer_meta, **inner}
+        case_id = str(case_id).strip() if case_id and str(case_id).strip() else f"case_{uuid.uuid4().hex}"
         from .prediction_tools import binding_items
 
         prediction_bindings = case_data.get("prediction_inputs", {})
@@ -316,6 +462,13 @@ class EvidenceStore:
         temporal_stats: dict[str, Any] = {}
         if decision_time and time_key(decision_time) != float("-inf"):
             case_data = filter_at_time(case_data, decision_time, stats=temporal_stats, container_only=True)
+            if isinstance(prediction_bindings, dict) and prediction_bindings:
+                prediction_bindings = filter_at_time(
+                    prediction_bindings, decision_time, stats=temporal_stats, container_only=True
+                )
+        filtered_snapshot = _scrub_snapshot_fields(case_data)
+        if isinstance(prediction_bindings, dict) and prediction_bindings:
+            filtered_snapshot["prediction_inputs"] = _scrub_snapshot_fields(prediction_bindings)
         structured = self._build_structured_evidence(case_data)
         items = self._build_items(case_data, structured)
         clinical_items, preparation = atomic_evidence(items, decision_time=decision_time)
@@ -332,12 +485,16 @@ class EvidenceStore:
             {"evidence_id": e.evidence_id, "evidence_type": e.evidence_type, "summary": e.summary}
             for e in prediction_evidence
         )
-        self._raw_cases[case_id] = raw_payload
-        self._structured_cases[case_id] = structured
-        self._items[case_id] = items
-        self._clinical_items[case_id] = clinical_items
-        self._briefs[case_id] = brief
-        self._evidence_requests[case_id] = []
+        token = secrets.token_urlsafe(32)
+        with self._lock:
+            self._raw_cases[case_id] = raw_payload
+            self._filtered_cases[case_id] = filtered_snapshot
+            self._structured_cases[case_id] = structured
+            self._items[case_id] = items
+            self._clinical_items[case_id] = clinical_items
+            self._briefs[case_id] = brief
+            self._evidence_requests[case_id] = []
+            self._case_tokens[case_id] = token
         return brief
 
     def get_brief(self, case_id: str) -> CaseBrief:
@@ -512,6 +669,7 @@ class EvidenceStore:
                 )
 
         raw_sections = {
+            "patient": "general",
             "momMedicationInfo": "medication",
             "medical_history_text": "general",
             "momDiagnosisInfo": "general",
@@ -557,6 +715,28 @@ class EvidenceStore:
                     keywords=_keywords(value),
                 )
             )
+        prior_items = case_data.get("prior_evidence_items")
+        if isinstance(prior_items, list):
+            for idx, entry in enumerate(prior_items):
+                if not isinstance(entry, dict):
+                    continue
+                ev_type = str(entry.get("evidence_type") or "general")
+                counters[ev_type] = counters.get(ev_type, 0) + 1
+                ev_id = str(entry.get("evidence_id") or f"{ev_type}_{counters[ev_type]:03d}")
+                if any(existing.evidence_id == ev_id for existing in existing_items + items):
+                    ev_id = f"prior_{ev_type}_{counters[ev_type]:03d}"
+                content = entry.get("content") if entry.get("content") is not None else entry
+                summary = str(entry.get("summary") or _text(_compact_for_prompt(content), max_chars=500))
+                items.append(
+                    EvidenceItem(
+                        evidence_id=ev_id,
+                        evidence_type=ev_type,
+                        summary=summary,
+                        content=content,
+                        source_path=f"prior_evidence_items[{idx}]",
+                        keywords=_keywords(content),
+                    )
+                )
         return items
 
     def _build_structured_items(self, structured: dict[str, Any]) -> list[EvidenceItem]:
@@ -688,7 +868,14 @@ def _report_evidence_type(report_key: str) -> str:
 
 def _patient_profile(case_data: dict[str, Any], structured: dict[str, Any]) -> dict[str, Any]:
     profile: dict[str, Any] = {}
-    for source in (structured.get("patient"), structured.get("pregnancy"), case_data.get("momPatientInfo"), case_data):
+    for source in (
+        structured.get("patient"),
+        structured.get("pregnancy"),
+        case_data.get("patient"),
+        case_data.get("pregnancy"),
+        case_data.get("momPatientInfo"),
+        case_data,
+    ):
         if not isinstance(source, dict):
             continue
         for key in (

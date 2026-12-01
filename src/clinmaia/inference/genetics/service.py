@@ -26,6 +26,7 @@ import importlib
 import json
 import os
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -102,6 +103,7 @@ TASK_ALIASES.update(
 )
 
 _runtime_modules: dict[str, Any] | None = None
+_runtime_load_lock = threading.Lock()
 
 
 def _runtime_root() -> Path:
@@ -132,21 +134,24 @@ def _load_runtime_modules() -> dict[str, Any]:
     global _runtime_modules
     if _runtime_modules is not None:
         return _runtime_modules
-    root = _runtime_root()
-    for path in (root / "scripts", root / "src"):
-        value = str(path)
-        if value not in sys.path:
-            sys.path.insert(0, value)
-    strict_predict = importlib.import_module("strict_predict")
-    _runtime_modules = {
-        "EvidenceStore": importlib.import_module("genediag.rag.index").EvidenceStore,
-        "enrich_payload": importlib.import_module("genediag.runtime_rag_v12").enrich_payload,
-        "extract_json": importlib.import_module("genediag.modeling.infer").extract_json,
-        "TASK_PROMPTS": strict_predict.TASK_PROMPTS,
-        "compact_payload": strict_predict.compact_payload,
-        "strict_errors": strict_predict.strict_errors,
-    }
-    return _runtime_modules
+    with _runtime_load_lock:
+        if _runtime_modules is not None:
+            return _runtime_modules
+        root = _runtime_root()
+        for path in (root / "scripts", root / "src"):
+            value = str(path)
+            if value not in sys.path:
+                sys.path.insert(0, value)
+        strict_predict = importlib.import_module("strict_predict")
+        _runtime_modules = {
+            "EvidenceStore": importlib.import_module("genediag.rag.index").EvidenceStore,
+            "enrich_payload": importlib.import_module("genediag.runtime_rag_v12").enrich_payload,
+            "extract_json": importlib.import_module("genediag.modeling.infer").extract_json,
+            "TASK_PROMPTS": strict_predict.TASK_PROMPTS,
+            "compact_payload": strict_predict.compact_payload,
+            "strict_errors": strict_predict.strict_errors,
+        }
+        return _runtime_modules
 
 
 def _resolve_task_name(task_name: Any) -> str:

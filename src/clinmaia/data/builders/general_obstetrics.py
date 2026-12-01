@@ -20,7 +20,7 @@ from clinmaia.clinical.general_obstetrics import (
     write_json,
 )
 from clinmaia.config import load_yaml
-from clinmaia.data.builders.protocol_provenance import protocol_build_source_paths
+from clinmaia.data.builders.protocol_provenance import PROTOCOL_BUILD_SOURCES, PROTOCOL_RESOURCE_SOURCES
 from clinmaia.data.builders.protocol_review import (
     project_path,
     reviewed_annotation,
@@ -29,6 +29,14 @@ from clinmaia.data.builders.protocol_review import (
     unique_index,
     verify_excluded_training_input,
 )
+
+
+def _installed_build_source_paths() -> list[Path]:
+    package_root = Path(__file__).resolve().parents[2]
+    resolved: list[Path] = []
+    for rel in PROTOCOL_BUILD_SOURCES + PROTOCOL_RESOURCE_SOURCES:
+        resolved.append(package_root / rel.removeprefix("src/clinmaia/"))
+    return resolved
 
 
 def copy_media(original, media_root, output, media_map, ledger):
@@ -167,7 +175,7 @@ def build(config):
         private / "BUILD_SOURCES.json",
         [
             {"path": str(path), "bytes": path.stat().st_size, "mtime_ns": path.stat().st_mtime_ns}
-            for path in protocol_build_source_paths(Path(__file__).resolve().parents[4])
+            for path in _installed_build_source_paths()
         ],
     )
     shutil.copyfile(source_private / "excluded_patients.json", private / "excluded_patients.json")

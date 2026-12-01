@@ -186,7 +186,6 @@ AGENT_CONFIGS: tuple[AgentConfig, ...] = (
                 "Predict neonatal asphyxia risk from perinatal maternal vital signs.",
             ),
             ToolSpec("time_series_task11", "time_series", (), "Forecast next neonatal bilirubin value."),
-            ToolSpec("time_series_task12", "time_series", (), "Forecast child growth measurements."),
             ToolSpec(
                 "task8_1_neonatal_feeding_labels",
                 "text",

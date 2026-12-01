@@ -386,6 +386,15 @@ def parse_prediction(task, raw, normalizations=None):
     return parsed
 
 
+def _resolve_vllm_api_key() -> str:
+    """Resolve vLLM API key with identical precedence to scripts/serving/serve_four_specialties.sh."""
+    for env_name in ("CLINMAIA_VLLM_API_KEY", "VLLM_API_KEY", "MDT_WORKER_VLLM_API_KEY"):
+        value = os.environ.get(env_name, "").strip()
+        if value and value != "EMPTY":
+            return value
+    return "EMPTY"
+
+
 async def model_call(messages, model, max_tokens, operation, metadata):
     from .common.call_llm import get_llm_response
 
@@ -398,6 +407,7 @@ async def model_call(messages, model, max_tokens, operation, metadata):
         endpoints = [os.environ.get("MDT_PREDICTION_VLLM_BASE_URL", "http://127.0.0.1:28086/v1").rstrip("/")]
     start = next(_PREDICTION_ENDPOINT_COUNTER) % len(endpoints)
     errors = []
+    api_key = _resolve_vllm_api_key()
     for attempt, base_url in enumerate(endpoints[start:] + endpoints[:start], start=1):
         try:
             response = await get_llm_response(
@@ -407,7 +417,7 @@ async def model_call(messages, model, max_tokens, operation, metadata):
                 max_tokens=max_tokens,
                 stream=False,
                 base_url=base_url,
-                api_key=os.environ.get("CLINMAIA_VLLM_API_KEY", os.environ.get("MDT_WORKER_VLLM_API_KEY", "EMPTY")),
+                api_key=api_key,
                 enable_thinking=False,
                 mm_processor_kwargs=None,
                 response_format={
@@ -422,6 +432,18 @@ async def model_call(messages, model, max_tokens, operation, metadata):
     raise RuntimeError("all prediction endpoints failed: " + " | ".join(errors))
 
 
+SPECIALTY_LORA_ENV_KEYS: dict[str, tuple[str, ...]] = {
+    "maternal_medicine": ("MDT_MATERNAL_LORA_PATH", "MDT_MATERNAL_MEDICINE_LORA_PATH", "MATERNAL_LORA_PATH"),
+    "fetal_medicine": ("MDT_FETAL_LORA_PATH", "MDT_FETAL_MEDICINE_LORA_PATH", "FETAL_LORA_PATH"),
+    "general_obstetrics": ("MDT_OBSTETRICS_LORA_PATH", "MDT_GENERAL_OBSTETRICS_LORA_PATH", "OBSTETRICS_LORA_PATH"),
+    "neonatology": ("MDT_NEONATOLOGY_LORA_PATH", "NEONATOLOGY_LORA_PATH"),
+}
+
+
+def _adapter_env_configured(specialty_id: str) -> bool:
+    return any(bool(os.environ.get(env_key, "").strip()) for env_key in SPECIALTY_LORA_ENV_KEYS.get(specialty_id, ()))
+
+
 async def predict(task_or_name, sample, owner=""):
     task = task_id(task_or_name)
     if not task:
@@ -432,6 +454,7 @@ async def predict(task_or_name, sample, owner=""):
     refs = list(sample.get("input_refs", []))
     value = sample.get("input")
     images = sample.get("images", [])
+    prompt_digest = hashlib.sha256(str(spec.get("system_prompt") or "").encode("utf-8")).hexdigest()
     result = ModelTaskResult(
         result_id="prediction_" + uuid4().hex[:12],
         task_id=spec["tool_name"],
@@ -450,8 +473,9 @@ async def predict(task_or_name, sample, owner=""):
             "task_id": task,
             "prompt_version": spec["prompt_version"],
             "images": len(images),
-            "adapter_path": spec["lora_path"],
-            "source_system_sha256": spec["source_system_sha256"],
+            "configured_adapter_name": spec["model"],
+            "adapter_configured": _adapter_env_configured(spec["specialty_id"]),
+            "system_prompt_sha256": prompt_digest,
         },
     )
     phase = "input_validation"

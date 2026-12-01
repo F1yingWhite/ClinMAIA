@@ -29,14 +29,16 @@ def pack_records(records):
     output = []
     for group in groups.values():
         columns = sorted({k for r in group["records"] for k in r})
-        output.append(
-            {
-                "shared": group["shared"],
-                "record_indices": group["record_indices"],
-                "columns": columns,
-                "rows": [[r.get(k) for k in columns] for r in group["records"]],
-            }
-        )
+        null_columns = [[k for k in columns if k in r and r[k] is None] for r in group["records"]]
+        entry = {
+            "shared": group["shared"],
+            "record_indices": group["record_indices"],
+            "columns": columns,
+            "rows": [[r.get(k) for k in columns] for r in group["records"]],
+        }
+        if any(null_columns):
+            entry["null_columns"] = null_columns
+        output.append(entry)
     return {"record_count": len(records), "record_groups": output}
 
 
@@ -84,13 +86,27 @@ def unpack_records(value):
     if "record_groups" in value:
         result = [None] * value["record_count"]
         for group in value["record_groups"]:
-            for index, row in zip(group["record_indices"], group["rows"], strict=True):
+            null_rows = group.get("null_columns")
+            for offset, (index, row) in enumerate(zip(group["record_indices"], group["rows"], strict=True)):
+                explicit_nulls = set(null_rows[offset]) if null_rows is not None else set()
                 result[index] = {
                     **group["shared"],
-                    **{k: v for k, v in zip(group["columns"], row, strict=True) if v is not None},
+                    **{
+                        k: v
+                        for k, v in zip(group["columns"], row, strict=True)
+                        if v is not None or k in explicit_nulls
+                    },
                 }
         return result
-    return [{k: v for k, v in zip(value["columns"], row, strict=True) if v is not None} for row in value["rows"]]
+    null_rows = value.get("null_columns")
+    return [
+        {
+            k: v
+            for k, v in zip(value["columns"], row, strict=True)
+            if v is not None or (null_rows is not None and k in null_rows[offset])
+        }
+        for offset, row in enumerate(value["rows"])
+    ]
 
 
 def gestational_week_bin(ga_weeks: float) -> int | str:

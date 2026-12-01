@@ -169,5 +169,6 @@ def build_montage_image(
 
 
 def build_montage_from_dicom_urls(urls: list[str]) -> Image.Image:
-    """Materialize DICOM URLs/paths and assemble a placenta MRI montage."""
-    return build_montage_image(materialize_dicom_series(urls))
+    """Safely materialize DICOM URLs/paths and assemble a placenta MRI montage."""
+    with materialize_dicom_series(urls) as dcm_paths:
+        return build_montage_image(dcm_paths)

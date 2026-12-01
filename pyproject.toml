@@ -139,6 +139,7 @@ packages = ["src/clinmaia", "third_party/uni2ts/src/uni2ts"]
 [tool.hatch.build.targets.wheel.force-include]
 "third_party/uni2ts/LICENSE.txt" = "uni2ts/LICENSE.txt"
 "third_party/README.md" = "uni2ts/VENDOR.md"
+"examples/text" = "clinmaia/_examples/text"
 
 [tool.hatch.metadata]
 allow-direct-references = true

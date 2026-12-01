@@ -12,14 +12,26 @@ from clinmaia.clinical.general_obstetrics import (
     parse_user,
     read_jsonl,
 )
+from clinmaia.config import find_repository_root
 
-ROOT = Path(__file__).resolve().parents[4]
+
+def _default_root() -> Path:
+    try:
+        return find_repository_root(Path(__file__))
+    except FileNotFoundError:
+        return Path.cwd()
 
 
-def project_path(value):
-    """Resolve build inputs relative to this checkout, preserving absolute paths."""
+ROOT = _default_root()
+
+
+def project_path(value, root: Path | str | None = None):
+    """Resolve build inputs relative to root (checkout or cwd), preserving absolute paths."""
     path = Path(value)
-    return path if path.is_absolute() else ROOT / path
+    if path.is_absolute():
+        return path
+    base = Path(root) if root is not None else _default_root()
+    return base / path
 
 
 def unique_index(path, fields):

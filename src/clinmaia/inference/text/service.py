@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import threading
@@ -159,6 +160,7 @@ JSON_LABEL_MODEL_TASKS = {"task8_lactation", "task8_preterm_gut"}
 
 _service: TextMultitaskLoraService | None = None
 _service_error: str | None = None
+_service_init_lock = threading.Lock()
 _modules: dict[str, Any] = dict(PYTHON_TASKS)
 _module_errors: dict[str, str] = {}
 
@@ -445,14 +447,17 @@ def get_service() -> TextMultitaskLoraService:
     global _service_error
     if _service is not None:
         return _service
-    if _service_error is not None:
-        raise HTTPException(status_code=503, detail=_service_error)
-    try:
-        _service = TextMultitaskLoraService(load_service_config())
-        return _service
-    except Exception as exc:
-        _service_error = f"failed to initialize {SERVICE_NAME} multitask LoRA: {exc}"
-        raise HTTPException(status_code=503, detail=_service_error) from exc
+    with _service_init_lock:
+        if _service is not None:
+            return _service
+        if _service_error is not None:
+            raise HTTPException(status_code=503, detail=_service_error)
+        try:
+            _service = TextMultitaskLoraService(load_service_config())
+            return _service
+        except Exception as exc:
+            _service_error = f"failed to initialize {SERVICE_NAME} multitask LoRA: {exc}"
+            raise HTTPException(status_code=503, detail=_service_error) from exc
 
 
 def multitask_lora_status() -> dict[str, Any]:
@@ -489,6 +494,10 @@ def _validate_sample(task_name: str, sample: Any) -> dict[str, Any]:
     return sample
 
 
+def _predict_lora_sync(canonical: str, validated: dict[str, Any]) -> dict[str, Any]:
+    return get_service().predict(canonical, validated)
+
+
 async def _predict(task_name: str, sample: dict[str, Any]) -> dict[str, Any]:
     canonical = _resolve_task_name(task_name)
     validated = _validate_sample(canonical, sample)
@@ -497,10 +506,12 @@ async def _predict(task_name: str, sample: dict[str, Any]) -> dict[str, Any]:
             return await PYTHON_TASKS[canonical](validated)
         except HTTPException:
             raise
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"{canonical} failed: {exc}") from exc
     try:
-        return get_service().predict(canonical, validated)
+        return await asyncio.to_thread(_predict_lora_sync, canonical, validated)
     except HTTPException:
         raise
     except Exception as exc:

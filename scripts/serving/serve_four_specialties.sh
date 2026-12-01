@@ -3,19 +3,62 @@ set -euo pipefail
 
 # Serve Qwen3.5-9B with all four ClinMAIA specialty LoRA adapters on one GPU via vLLM.
 #
-# Example:
+# Served model names:
+#   - Base model: ${BASE_SERVED_MODEL_NAME:-qwen3.5-9b}
+#   - LoRA adapters (matching src/clinmaia/agent/config/prediction_tools.json):
+#       maternal-medicine-specialist
+#       fetal-medicine-specialist
+#       general-obstetrics-specialist
+#       neonatology-specialist
+#
+# Example (using the variable names from cfg/serving/mdt_system.env.example):
 #   CUDA_VISIBLE_DEVICES=0 \
-#   BASE_MODEL_PATH=/path/to/Qwen3.5-9B \
-#   MATERNAL_LORA_PATH=/path/to/lora/maternal_medicine \
-#   FETAL_LORA_PATH=/path/to/lora/fetal_medicine \
-#   OBSTETRICS_LORA_PATH=/path/to/lora/general_obstetrics \
-#   NEONATOLOGY_LORA_PATH=/path/to/lora/neonatology \
+#   CLINMAIA_MODEL_PATH=/path/to/Qwen3.5-9B \
+#   MDT_MATERNAL_LORA_PATH=/path/to/lora/maternal_medicine \
+#   MDT_FETAL_LORA_PATH=/path/to/lora/fetal_medicine \
+#   MDT_OBSTETRICS_LORA_PATH=/path/to/lora/general_obstetrics \
+#   MDT_NEONATOLOGY_LORA_PATH=/path/to/lora/neonatology \
 #   scripts/serving/serve_four_specialties.sh
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  cat <<'EOF'
+Usage: scripts/serving/serve_four_specialties.sh
+
+Launch vLLM serving the base Qwen3.5-9B model (--served-model-name qwen3.5-9b)
+together with the four ClinMAIA specialty LoRA adapters:
+  - maternal-medicine-specialist
+  - fetal-medicine-specialist
+  - general-obstetrics-specialist
+  - neonatology-specialist
+
+Required environment variables:
+  CUDA_VISIBLE_DEVICES       Single numeric GPU index (e.g. 0)
+  CLINMAIA_MODEL_PATH        Base model directory (fallback: BASE_MODEL_PATH or $MODEL_ROOT/Qwen3.5-9B)
+  MDT_MATERNAL_LORA_PATH     Maternal medicine LoRA directory (fallback: MATERNAL_LORA_PATH)
+  MDT_FETAL_LORA_PATH        Fetal medicine LoRA directory (fallback: FETAL_LORA_PATH)
+  MDT_OBSTETRICS_LORA_PATH   General obstetrics LoRA directory (fallback: OBSTETRICS_LORA_PATH)
+  MDT_NEONATOLOGY_LORA_PATH  Neonatology LoRA directory (fallback: NEONATOLOGY_LORA_PATH)
+
+Optional environment variables:
+  SERVICE_HOST               Bind host (default: 127.0.0.1)
+  SERVICE_PORT               Bind port (default: 28086)
+  BASE_SERVED_MODEL_NAME     Served base model alias (default: qwen3.5-9b)
+  MAX_MODEL_LEN              Maximum model context length (default: 16384)
+  CLINMAIA_VLLM_API_KEY      API key (fallback: VLLM_API_KEY; required on non-loopback hosts)
+EOF
+  exit 0
+fi
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 VLLM_BIN="${VLLM_BIN:-$ROOT_DIR/.venv/bin/vllm}"
 PYTHON_BIN="${PYTHON_BIN:-$ROOT_DIR/.venv/bin/python}"
 MODEL_ROOT="${MODEL_ROOT:-}"
+
+BASE_MODEL_PATH="${CLINMAIA_MODEL_PATH:-${BASE_MODEL_PATH:-}}"
+MATERNAL_LORA_PATH="${MDT_MATERNAL_LORA_PATH:-${MDT_MATERNAL_MEDICINE_LORA_PATH:-${MATERNAL_LORA_PATH:-}}}"
+FETAL_LORA_PATH="${MDT_FETAL_LORA_PATH:-${MDT_FETAL_MEDICINE_LORA_PATH:-${FETAL_LORA_PATH:-}}}"
+OBSTETRICS_LORA_PATH="${MDT_OBSTETRICS_LORA_PATH:-${MDT_GENERAL_OBSTETRICS_LORA_PATH:-${OBSTETRICS_LORA_PATH:-}}}"
+NEONATOLOGY_LORA_PATH="${MDT_NEONATOLOGY_LORA_PATH:-${NEONATOLOGY_LORA_PATH:-}}"
 
 if [[ -n "$MODEL_ROOT" ]]; then
   BASE_MODEL_PATH="${BASE_MODEL_PATH:-$MODEL_ROOT/Qwen3.5-9B}"
@@ -23,20 +66,27 @@ if [[ -n "$MODEL_ROOT" ]]; then
   FETAL_LORA_PATH="${FETAL_LORA_PATH:-$MODEL_ROOT/lora/fetal_medicine}"
   OBSTETRICS_LORA_PATH="${OBSTETRICS_LORA_PATH:-$MODEL_ROOT/lora/general_obstetrics}"
   NEONATOLOGY_LORA_PATH="${NEONATOLOGY_LORA_PATH:-$MODEL_ROOT/lora/neonatology}"
-else
-  BASE_MODEL_PATH="${BASE_MODEL_PATH:-}"
-  MATERNAL_LORA_PATH="${MATERNAL_LORA_PATH:-}"
-  FETAL_LORA_PATH="${FETAL_LORA_PATH:-}"
-  OBSTETRICS_LORA_PATH="${OBSTETRICS_LORA_PATH:-}"
-  NEONATOLOGY_LORA_PATH="${NEONATOLOGY_LORA_PATH:-}"
 fi
 
 SERVICE_HOST="${SERVICE_HOST:-127.0.0.1}"
 SERVICE_PORT="${SERVICE_PORT:-28086}"
-MAX_MODEL_LEN="${MAX_MODEL_LEN:-8192}"
+BASE_SERVED_MODEL_NAME="${BASE_SERVED_MODEL_NAME:-qwen3.5-9b}"
+MAX_MODEL_LEN="${MAX_MODEL_LEN:-16384}"
 GPU_MEMORY_UTILIZATION="${GPU_MEMORY_UTILIZATION:-0.85}"
 MAX_LORA_RANK="${MAX_LORA_RANK:-64}"
 REQUIRE_READY="${REQUIRE_READY:-0}"
+resolve_vllm_api_key() {
+  local raw trimmed
+  for raw in "${CLINMAIA_VLLM_API_KEY:-}" "${VLLM_API_KEY:-}" "${MDT_WORKER_VLLM_API_KEY:-}"; do
+    trimmed="$(printf '%s' "$raw" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+    if [[ -n "$trimmed" && "$trimmed" != "EMPTY" ]]; then
+      printf '%s\n' "$trimmed"
+      return 0
+    fi
+  done
+  printf ''
+}
+RESOLVED_VLLM_API_KEY="$(resolve_vllm_api_key)"
 
 die() {
   echo "ClinMAIA specialist serving preflight failed: $*" >&2
@@ -58,7 +108,10 @@ die() {
 
 case "$SERVICE_HOST" in
   127.0.0.1 | localhost | ::1) ;;
-  *) [[ -n "${VLLM_API_KEY:-}" ]] || die "set VLLM_API_KEY when binding to a non-loopback host" ;;
+  *)
+    [[ -n "$RESOLVED_VLLM_API_KEY" && "$RESOLVED_VLLM_API_KEY" != "EMPTY" ]] \
+      || die "set CLINMAIA_VLLM_API_KEY (or VLLM_API_KEY) to a non-placeholder secret when binding to a non-loopback host"
+    ;;
 esac
 
 require_model_dir() {
@@ -77,11 +130,11 @@ require_model_dir() {
   printf '%s\n' "$resolved"
 }
 
-base_model="$(require_model_dir "base model (BASE_MODEL_PATH)" "$BASE_MODEL_PATH" config.json)"
-maternal_lora="$(require_model_dir "maternal medicine LoRA (MATERNAL_LORA_PATH)" "$MATERNAL_LORA_PATH" adapter_config.json)"
-fetal_lora="$(require_model_dir "fetal medicine LoRA (FETAL_LORA_PATH)" "$FETAL_LORA_PATH" adapter_config.json)"
-obstetrics_lora="$(require_model_dir "general obstetrics LoRA (OBSTETRICS_LORA_PATH)" "$OBSTETRICS_LORA_PATH" adapter_config.json)"
-neonatology_lora="$(require_model_dir "neonatology LoRA (NEONATOLOGY_LORA_PATH)" "$NEONATOLOGY_LORA_PATH" adapter_config.json)"
+base_model="$(require_model_dir "base model (CLINMAIA_MODEL_PATH)" "$BASE_MODEL_PATH" config.json)"
+maternal_lora="$(require_model_dir "maternal medicine LoRA (MDT_MATERNAL_LORA_PATH)" "$MATERNAL_LORA_PATH" adapter_config.json)"
+fetal_lora="$(require_model_dir "fetal medicine LoRA (MDT_FETAL_LORA_PATH)" "$FETAL_LORA_PATH" adapter_config.json)"
+obstetrics_lora="$(require_model_dir "general obstetrics LoRA (MDT_OBSTETRICS_LORA_PATH)" "$OBSTETRICS_LORA_PATH" adapter_config.json)"
+neonatology_lora="$(require_model_dir "neonatology LoRA (MDT_NEONATOLOGY_LORA_PATH)" "$NEONATOLOGY_LORA_PATH" adapter_config.json)"
 compgen -G "$base_model/*.safetensors" >/dev/null \
   || die "base model has no safetensors weights: $base_model"
 
@@ -113,6 +166,7 @@ PY
 
 cmd=(
   "$VLLM_BIN" serve "$base_model"
+  --served-model-name "$BASE_SERVED_MODEL_NAME"
   --host "$SERVICE_HOST"
   --port "$SERVICE_PORT"
   --tensor-parallel-size 1
@@ -125,16 +179,16 @@ cmd=(
   --max-lora-rank "$MAX_LORA_RANK"
   --lora-dtype bfloat16
   --lora-modules
-  "maternal_medicine=$maternal_lora"
-  "fetal_medicine=$fetal_lora"
-  "general_obstetrics=$obstetrics_lora"
-  "neonatology=$neonatology_lora"
+  "maternal-medicine-specialist=$maternal_lora"
+  "fetal-medicine-specialist=$fetal_lora"
+  "general-obstetrics-specialist=$obstetrics_lora"
+  "neonatology-specialist=$neonatology_lora"
 )
 
-if [[ -n "${VLLM_API_KEY:-}" ]]; then
-  cmd+=(--api-key "$VLLM_API_KEY")
+if [[ -n "$RESOLVED_VLLM_API_KEY" && "$RESOLVED_VLLM_API_KEY" != "EMPTY" ]]; then
+  cmd+=(--api-key "$RESOLVED_VLLM_API_KEY")
 fi
 
 echo "Starting ClinMAIA four-specialty Qwen3.5-9B vLLM service on GPU $CUDA_VISIBLE_DEVICES."
-echo "Endpoint: http://$SERVICE_HOST:$SERVICE_PORT/v1"
+echo "Endpoint: http://$SERVICE_HOST:$SERVICE_PORT/v1 (base=$BASE_SERVED_MODEL_NAME)"
 exec "${cmd[@]}"

@@ -596,15 +596,52 @@ def create_static_bucket_trainer_class(base_trainer: Any, torch_module: Any) -> 
             with self._events_path.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(payload, sort_keys=True) + "\n")
 
+        def _coordinate_fatal_error(
+            self,
+            *,
+            rank: int,
+            world_size: int,
+            local_error: BaseException | None,
+            stage: str,
+        ) -> None:
+            fatal_flag = torch.tensor(
+                [1 if local_error is not None else 0],
+                dtype=torch.int32,
+                device=self.args.device,
+            )
+            torch.distributed.all_reduce(fatal_flag, op=torch.distributed.ReduceOp.MAX)
+            if int(fatal_flag.item()):
+                local_summary = (
+                    f"rank={rank} {type(local_error).__name__}: {local_error}" if local_error is not None else None
+                )
+                gathered: list[str | None] = [None] * world_size
+                torch.distributed.all_gather_object(gathered, local_summary)
+                if local_error is not None:
+                    raise local_error
+                details = "; ".join(item for item in gathered if item)
+                raise RuntimeError(f"distributed static bucket rank failed during {stage}: {details}")
+
         def _distributed_training_step(self, model: Any, inputs: dict[str, Any]) -> Any:
             world_size = int(self.args.world_size)
             rank = int(self.args.process_index)
-            examples = list(inputs["examples"])
-            sequence_lengths = [int(value) for value in inputs["sequence_lengths"]]
-            boundary = int(inputs["bucket_max_length"])
-            expected_boundary, _ = self.static_bucket_config.bucket(max(sequence_lengths, default=0))
-            if boundary != expected_boundary:
-                raise RuntimeError(f"static bucket selected length {boundary}, expected {expected_boundary}")
+            examples: list[Any] = []
+            boundary = 0
+            precheck_error: BaseException | None = None
+            try:
+                examples = list(inputs["examples"])
+                sequence_lengths = [int(value) for value in inputs["sequence_lengths"]]
+                boundary = int(inputs["bucket_max_length"])
+                expected_boundary, _ = self.static_bucket_config.bucket(max(sequence_lengths, default=0))
+                if boundary != expected_boundary:
+                    raise RuntimeError(f"static bucket selected length {boundary}, expected {expected_boundary}")
+            except BaseException as exc:
+                precheck_error = exc
+            self._coordinate_fatal_error(
+                rank=rank,
+                world_size=world_size,
+                local_error=precheck_error,
+                stage="pre-microbatch validation",
+            )
 
             shape = torch.tensor([len(examples), boundary], dtype=torch.int64, device=self.args.device)
             shape_min = shape.clone()
@@ -617,13 +654,25 @@ def create_static_bucket_trainer_class(base_trainer: Any, torch_module: Any) -> 
                     f"max={shape_max.tolist()}"
                 )
 
-            model.train()
-            if hasattr(self.optimizer, "train") and callable(self.optimizer.train):
-                self.optimizer.train()
-            self._initialize_gradients(model)
-            torch.cuda.reset_peak_memory_stats()
+            init_error: BaseException | None = None
+            selected_local = 1
+            try:
+                model.train()
+                if hasattr(self.optimizer, "train") and callable(self.optimizer.train):
+                    self.optimizer.train()
+                self._initialize_gradients(model)
+                torch.cuda.reset_peak_memory_stats()
+                selected_local = self._frontier.select(boundary)
+            except BaseException as exc:
+                init_error = exc
+            self._coordinate_fatal_error(
+                rank=rank,
+                world_size=world_size,
+                local_error=init_error,
+                stage="step initialization",
+            )
             selected_tensor = torch.tensor(
-                [self._frontier.select(boundary)],
+                [selected_local],
                 dtype=torch.int64,
                 device=self.args.device,
             )
@@ -635,23 +684,28 @@ def create_static_bucket_trainer_class(base_trainer: Any, torch_module: Any) -> 
             total_tokens = 0
             loss_numerator = 0.0
             splits = 0
-            oom_flag = torch.zeros(1, dtype=torch.int32, device=self.args.device)
+            status_flags = torch.zeros(2, dtype=torch.int32, device=self.args.device)
 
             while pending:
                 while len(pending[0]) > cap:
                     current = pending.popleft()
                     pending.extendleft(reversed(_chunk(current, cap)))
                 indices = pending.popleft()
-                self._snapshot_gradients()
-                rng_state = self._capture_rng_state()
                 cpu_batch = None
                 device_batch = None
                 loss = None
                 weighted_loss = None
+                rng_state: tuple[Any, Any, tuple[Any, ...]] | None = None
+                snapshot_taken = False
                 local_oom = False
+                local_fatal = False
+                local_error: BaseException | None = None
                 requested = 0
                 token_count = 0
                 try:
+                    self._snapshot_gradients()
+                    snapshot_taken = True
+                    rng_state = self._capture_rng_state()
                     chunk_examples = [examples[index] for index in indices]
                     cpu_batch = self.data_collator.collator.collate_examples(
                         chunk_examples,
@@ -673,12 +727,30 @@ def create_static_bucket_trainer_class(base_trainer: Any, torch_module: Any) -> 
                 except torch.OutOfMemoryError as exc:
                     local_oom = True
                     requested = _oom_requested_bytes(exc)
+                except BaseException as exc:
+                    local_fatal = True
+                    local_error = exc
 
-                oom_flag.fill_(int(local_oom))
-                torch.distributed.all_reduce(oom_flag, op=torch.distributed.ReduceOp.MAX)
-                if int(oom_flag.item()):
-                    self._restore_gradients()
-                    self._restore_rng_state(rng_state)
+                status_flags[0] = int(local_fatal)
+                status_flags[1] = int(local_oom)
+                torch.distributed.all_reduce(status_flags, op=torch.distributed.ReduceOp.MAX)
+                if int(status_flags[0].item()):
+                    weighted_loss = loss = device_batch = cpu_batch = None
+                    local_summary = (
+                        f"rank={rank} {type(local_error).__name__}: {local_error}" if local_error is not None else None
+                    )
+                    gathered: list[str | None] = [None] * world_size
+                    torch.distributed.all_gather_object(gathered, local_summary)
+                    if local_error is not None:
+                        raise local_error
+                    details = "; ".join(item for item in gathered if item)
+                    raise RuntimeError(f"distributed static bucket rank failed: {details}")
+
+                if int(status_flags[1].item()):
+                    if snapshot_taken:
+                        self._restore_gradients()
+                    if rng_state is not None:
+                        self._restore_rng_state(rng_state)
                     weighted_loss = loss = device_batch = cpu_batch = None
                     self._recover_oom()
                     observations.append((len(indices), True))

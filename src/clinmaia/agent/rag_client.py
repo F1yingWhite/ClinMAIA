@@ -25,10 +25,23 @@ class RagClient:
         base_url: str | None = None,
         timeout: float | None = None,
         top_k: int | None = None,
+        api_key: str | None = None,
     ) -> None:
         self.base_url = (base_url or os.environ.get("MDT_RAG_SERVICE_URL") or "http://127.0.0.1:8040").rstrip("/")
         self.timeout = timeout or float(os.environ.get("MDT_RAG_TIMEOUT", "300"))
         self.top_k = top_k or int(os.environ.get("MDT_RAG_TOP_K", "3"))
+        self.api_key = api_key
+
+    def _headers(self) -> dict[str, str]:
+        for candidate in (
+            self.api_key,
+            os.environ.get("CLINMAIA_RAG_API_KEY"),
+            os.environ.get("CLINMAIA_AGENT_API_KEY"),
+        ):
+            token = (candidate or "").strip()
+            if token:
+                return {"Authorization": f"Bearer {token}"}
+        return {}
 
     async def retrieve(
         self,
@@ -54,7 +67,11 @@ class RagClient:
 
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.post(f"{self.base_url}/rag/retrieve", json=request_payload)
+                response = await client.post(
+                    f"{self.base_url}/rag/retrieve",
+                    json=request_payload,
+                    headers=self._headers(),
+                )
                 response.raise_for_status()
                 data = response.json()
         except Exception as exc:

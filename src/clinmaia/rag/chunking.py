@@ -35,6 +35,39 @@ def _split_sentences(text: str, *, spacy_model: str | None = None) -> list[str]:
     return [part.strip() for part in parts if part and part.strip()]
 
 
+def _split_overlong_sentence(sentence: str, max_char_limit: int) -> list[str]:
+    """Split a single sentence exceeding ``max_char_limit`` into bounded pieces."""
+    text = sentence.strip()
+    if len(text) <= max_char_limit:
+        return [text] if text else []
+
+    pieces: list[str] = []
+    remaining = text
+    while len(remaining) > max_char_limit:
+        window = remaining[:max_char_limit]
+        split_at = -1
+        for sep in ("；", ";", "，", ",", " "):
+            idx = window.rfind(sep)
+            if idx > 0:
+                split_at = idx + 1 if sep != " " else idx
+                break
+        if split_at <= 0:
+            split_at = max_char_limit
+        head = remaining[:split_at].strip()
+        if head:
+            pieces.append(head)
+        remaining = remaining[split_at:].strip()
+    if remaining:
+        pieces.append(remaining)
+    return pieces
+
+
+def _joined_length(sentences: Sequence[str]) -> int:
+    if not sentences:
+        return 0
+    return sum(len(s) for s in sentences) + (len(sentences) - 1)
+
+
 def semantic_chunking_with_char_limit(
     text: str,
     max_char_limit: int = DEFAULT_MAX_CHUNK_SIZE,
@@ -42,7 +75,7 @@ def semantic_chunking_with_char_limit(
     *,
     spacy_model: str | None = None,
 ) -> list[str]:
-    """Chunk text into passages up to ``max_char_limit`` characters with sentence overlap."""
+    """Chunk text into passages strictly satisfying ``len(chunk) <= max_char_limit``."""
     if not text or not text.strip():
         return []
     if max_char_limit < 1:
@@ -50,36 +83,35 @@ def semantic_chunking_with_char_limit(
     if overlap_sentences < 0:
         raise ValueError("overlap_sentences must be >= 0")
 
-    sentences = _split_sentences(text, spacy_model=spacy_model)
+    raw_sentences = _split_sentences(text, spacy_model=spacy_model)
+    sentences: list[str] = []
+    for raw_sentence in raw_sentences:
+        if len(raw_sentence) > max_char_limit:
+            sentences.extend(_split_overlong_sentence(raw_sentence, max_char_limit))
+        else:
+            sentences.append(raw_sentence)
+
     chunks: list[str] = []
     current_chunk_sentences: list[str] = []
-    current_char_count = 0
 
     for sentence_text in sentences:
-        sentence_char_count = len(sentence_text)
-        if sentence_char_count > max_char_limit:
-            logger.warning(
-                "Single sentence of length %d exceeds chunk limit %d; keeping standalone chunk.",
-                sentence_char_count,
-                max_char_limit,
-            )
-            if current_chunk_sentences:
-                chunks.append(" ".join(current_chunk_sentences))
-            chunks.append(sentence_text)
-            current_chunk_sentences = []
-            current_char_count = 0
+        if not current_chunk_sentences:
+            current_chunk_sentences = [sentence_text]
             continue
 
-        if current_char_count + sentence_char_count > max_char_limit:
-            if current_chunk_sentences:
-                chunks.append(" ".join(current_chunk_sentences))
-            overlap_start = max(0, len(current_chunk_sentences) - overlap_sentences)
-            new_start = current_chunk_sentences[overlap_start:] if overlap_sentences > 0 else []
-            current_chunk_sentences = [*new_start, sentence_text]
-            current_char_count = len(" ".join(current_chunk_sentences))
-        else:
+        if _joined_length([*current_chunk_sentences, sentence_text]) <= max_char_limit:
             current_chunk_sentences.append(sentence_text)
-            current_char_count += sentence_char_count
+            continue
+
+        chunks.append(" ".join(current_chunk_sentences))
+        overlap: list[str] = []
+        if overlap_sentences > 0:
+            candidate_overlap = current_chunk_sentences[-overlap_sentences:]
+            # Keep only the longest trailing overlap that fits with sentence_text inside max_char_limit.
+            while candidate_overlap and _joined_length([*candidate_overlap, sentence_text]) > max_char_limit:
+                candidate_overlap = candidate_overlap[1:]
+            overlap = candidate_overlap
+        current_chunk_sentences = [*overlap, sentence_text]
 
     if current_chunk_sentences:
         chunks.append(" ".join(current_chunk_sentences))
@@ -160,17 +192,71 @@ def split_articles_into_chunks(
     return all_chunks
 
 
+def _collect_raw_chunks(
+    input_path: str | Path,
+    *,
+    max_chunk_size: int = DEFAULT_MAX_CHUNK_SIZE,
+) -> list[str]:
+    target = Path(input_path).expanduser()
+    if not target.exists():
+        raise FileNotFoundError(f"Corpus path not found: {target}")
+    if target.is_file():
+        suffix = target.suffix.lower()
+        if suffix == ".json":
+            return split_articles_into_chunks(target, max_chunk_size=max_chunk_size)
+        if suffix == ".jsonl":
+            chunks: list[str] = []
+            for line in target.read_text(encoding="utf-8").splitlines():
+                stripped = line.strip()
+                if not stripped:
+                    continue
+                row = json.loads(stripped)
+                text = (
+                    str(row.get("content") or row.get("text") or row.get("passage") or "").strip()
+                    if isinstance(row, dict)
+                    else str(row).strip()
+                )
+                if text:
+                    chunks.append(clean_the_chunk(text))
+            return chunks
+        if suffix in {".txt", ".md"}:
+            content = clean_the_chunk(target.read_text(encoding="utf-8")).strip()
+            return [content] if content else []
+        raise ValueError(f"Unsupported corpus file extension: {target}")
+
+    supported_suffixes = {".json", ".jsonl", ".txt", ".md"}
+    all_raw: list[str] = []
+    for file_path in sorted(p for p in target.rglob("*") if p.is_file() and p.suffix.lower() in supported_suffixes):
+        all_raw.extend(_collect_raw_chunks(file_path, max_chunk_size=max_chunk_size))
+    return all_raw
+
+
 def chunk_corpus_file(
     input_path: str | Path,
     *,
     max_chunk_size: int = DEFAULT_MAX_CHUNK_SIZE,
     overlap_sentences: int = DEFAULT_OVERLAP_SENTENCES,
-    max_raw_chunk_size: int = DEFAULT_MAX_FILTERED_CHUNK_SIZE,
+    max_raw_chunk_size: int | None = None,
     spacy_model: str | None = None,
 ) -> list[str]:
-    """Load a corpus JSON file and produce final manuscript-spec chunks."""
-    initial_chunks = split_articles_into_chunks(input_path, max_chunk_size=max_chunk_size)
-    filtered_chunks = [chunk for chunk in initial_chunks if len(chunk) <= max_raw_chunk_size]
+    """Load a corpus file or directory and produce final manuscript-spec chunks.
+
+    By default ``max_raw_chunk_size`` is ``None`` so oversized sections are split
+    via :func:`semantic_chunking_with_char_limit` rather than silently dropped.
+    """
+    initial_chunks = _collect_raw_chunks(input_path, max_chunk_size=max_chunk_size)
+    if max_raw_chunk_size is not None:
+        filtered_chunks = [chunk for chunk in initial_chunks if len(chunk) <= max_raw_chunk_size]
+        dropped_count = len(initial_chunks) - len(filtered_chunks)
+        if dropped_count > 0:
+            logger.warning(
+                "Dropped %d raw section(s) exceeding max_raw_chunk_size=%d from %s",
+                dropped_count,
+                max_raw_chunk_size,
+                input_path,
+            )
+    else:
+        filtered_chunks = initial_chunks
     final_chunks: list[str] = []
     for chunk in filtered_chunks:
         if len(chunk) > max_chunk_size:
@@ -209,11 +295,18 @@ def analyze_chunks(chunks: Sequence[str]) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint to chunk a raw medical reference corpus JSON file."""
+    """CLI entrypoint to chunk a raw medical reference corpus file or directory."""
+    from .config import load_rag_config
+
+    cfg = load_rag_config()
     parser = argparse.ArgumentParser(
         description="Chunk a clinical knowledge JSON corpus (default: 3,000 chars, 1-sentence overlap)."
     )
-    parser.add_argument("--input", required=True, help="Path to the input corpus JSON file.")
+    parser.add_argument(
+        "--input",
+        default=None,
+        help="Path to the input corpus JSON file or directory (defaults to CLINMAIA_RAG_CORPUS_DIR).",
+    )
     parser.add_argument("--output", required=True, help="Path to the output chunked JSON file.")
     parser.add_argument(
         "--max-chunk-size",
@@ -230,8 +323,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--max-raw-chunk-size",
         type=int,
-        default=DEFAULT_MAX_FILTERED_CHUNK_SIZE,
-        help=f"Drop raw sections longer than this limit before sentence chunking (default: {DEFAULT_MAX_FILTERED_CHUNK_SIZE}).",
+        default=None,
+        help="Optional upper bound to drop raw sections before sentence chunking (default: split all sections).",
     )
     parser.add_argument(
         "--spacy-model",
@@ -240,8 +333,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(list(argv) if argv is not None else None)
 
+    resolved_input = args.input or (str(cfg.corpus_dir) if cfg.corpus_dir is not None else None)
+    if not resolved_input:
+        parser.error("No input path provided. Pass --input <path> or set CLINMAIA_RAG_CORPUS_DIR.")
+
     chunks = chunk_corpus_file(
-        args.input,
+        resolved_input,
         max_chunk_size=args.max_chunk_size,
         overlap_sentences=args.overlap_sentences,
         max_raw_chunk_size=args.max_raw_chunk_size,

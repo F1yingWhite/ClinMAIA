@@ -940,7 +940,7 @@ tasks:
   task_category: 新生儿与生命周期
 - task_id: time_series_task12
   task_name: 新生儿出生后生长监测与管理建议
-  enabled: true
+  enabled: false
   service: '8020'
   endpoint: /predict/time_series_task12
   method: POST

@@ -12,7 +12,6 @@ from hashlib import md5
 from typing import Any
 
 import numpy as np
-import torch
 from tqdm import tqdm
 
 Triple = tuple[str, str, str]
@@ -202,6 +201,8 @@ def retrieve_knn(
     key_batch_size: int = 10000,
 ) -> dict[str, tuple[list[str], list[float]]]:
     """Retrieve top-k cosine nearest neighbors for each query vector."""
+    import torch
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     if len(key_vecs) == 0 or len(query_vecs) == 0:
         return {}

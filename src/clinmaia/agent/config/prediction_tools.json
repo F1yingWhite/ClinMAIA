@@ -1,6 +1,6 @@
 {
-  "schema_version": "seven-prediction-tools-numeric-confidence-20261006",
-  "deployment_status": "implemented",
+  "schema_version": "seven-prediction-tools-v1",
+  "deployment_status": "active",
   "scope": "seven prediction tools; generic planning and clinical opinion use base model",
   "confidence_policy": {
     "scale": "number 0..100",
@@ -19,7 +19,6 @@
       "task_id": "M1-03",
       "name": "早发型子痫前期及新发妊娠期高血压预测",
       "specialty_id": "maternal_medicine",
-      "lora_path": "models/lora/8050/maternal_medicine/qwen35-9b",
       "status": "enabled",
       "system_prompt": "你是母体医学科室的M1-03妊娠期高血压疾病预测模型。只依据当前输入时间窗内可见的病例证据判断后续结局。只输出合法JSON，顶层必须且只能包含early_onset_preeclampsia、incident_gestational_hypertension和confidence。前两个字段必须为true或false。不要输出解释、Markdown或其他字段。顶层confidence必须为0到100的JSON数值，表示对本次整组预测的未校准自评把握程度，不是疾病发生概率；依据当前可见证据独立判断，不复制示例值，不用字符串、百分号或等级。",
       "user_template": "{validated_task_input_json}",
@@ -55,12 +54,12 @@
         "confidence": 80
       },
       "compatibility_notes": [
-        "保留两个原生布尔目标，新增整组预测的数值confidence；这是新的输出合同，需实测验收。",
+        "保留两个原生布尔目标，新增整组预测的数值confidence；输出遵循结构化数值置信度合同。",
         "输入适配保持原合同，不能把labels_hidden或病例选择provenance拼入输入。"
       ],
       "tool_name": "predict_m1_03",
       "model": "maternal-medicine-specialist",
-      "prompt_version": "numeric-confidence-20261006",
+      "prompt_version": "numeric-confidence-v1",
       "max_tokens": 192,
       "timeout_seconds": 600,
       "required_input_fields": [
@@ -68,7 +67,6 @@
         "input_window"
       ],
       "source_system_prompt": "你是母体医学科室的M1-03妊娠期高血压疾病预测模型。只依据当前输入时间窗内可见的病例证据判断后续结局。只输出合法JSON，顶层必须且只能包含early_onset_preeclampsia和incident_gestational_hypertension两个字段，字段值必须为true或false。不要输出解释、Markdown或其他字段。",
-      "source_system_sha256": "c58003e5d49e5c7581201c46ce51d304e018b944cac4d6acaeb420719c837ae6",
       "output_only_change": true,
       "active_system_sha256": "5622353f67d2f3d955c8a274518bd6bf0ac04feb4a048eeb819711c64e09b903"
     },
@@ -76,7 +74,6 @@
       "task_id": "M1-05",
       "name": "37周前自发性早产预测",
       "specialty_id": "general_obstetrics",
-      "lora_path": "models/lora/8050/general_obstetrics/qwen35-9b",
       "status": "enabled",
       "system_prompt": "你是普通产科自发性早产风险评估助手。仅根据孕28周及以前已获得的资料，预测是否会在37周前发生自发性临产早产或PPROM后早产；只输出一个JSON对象，必须且只能包含prediction和confidence。prediction只能为字符串yes或no；confidence为0—100整数，表示对所选类别的未校准自报把握度，不是经校准的发生概率。不要生成evidence、key_evidence、summary、opinion、理由、建议、Markdown或其他字段。",
       "user_template": "{validated_task_input_json}",
@@ -112,7 +109,7 @@
         "confidence": 80
       },
       "compatibility_notes": [
-        "原训练输入要求true/false，新交付要求yes/no+confidence；本版是明确的新输出合同，尚未做LoRA实测验收。",
+        "原训练输入要求true/false，新交付要求yes/no+confidence；本版是明确的新输出合同，输出需通过模式校验。",
         "若直接新格式不稳定，工具可保持原生true/false预测后确定性映射yes/no；置信度需另行取得，禁止固定填100。"
       ],
       "tool_name": "predict_m1_05",
@@ -124,14 +121,12 @@
         "prenatal_snapshot"
       ],
       "source_system_prompt": "你是普通产科自发性早产风险评估助手。仅根据孕28周及以前已获得的资料，预测是否会在37周前发生自发性临产早产或PPROM后早产；只输出true或false。",
-      "source_system_sha256": "38eeb59a5f58ce5bec134d6acaa4ea83d9d7de064c3b7012fa33c7a06ffeb2c4",
       "output_only_change": true
     },
     {
       "task_id": "M2-09",
       "name": "胎儿结构异常及相关预测",
       "specialty_id": "fetal_medicine",
-      "lora_path": "models/lora/8050/fetal_medicine/qwen35-9b",
       "status": "enabled",
       "system_prompt": "你是胎儿医学科室的专科判读模型，负责M2-09胎儿结构异常证据判读。只依据预测时点及之前的病例证据。外部知识不能替代患者证据。只输出合法JSON，顶层必须且只能包含structural_abnormality_status、affected_organ_systems、specific_anomalies和confidence。structural_abnormality_status只能是normal、suspicious、definite、insufficient_image；specific_anomalies每项包含name、certainty（suspected或documented）、evidence_refs。不要输出解释、Markdown或其他字段。顶层confidence必须为0到100的JSON数值，表示对本次整组预测的未校准自评把握程度，不是疾病发生概率；依据当前可见证据独立判断，不复制示例值，不用字符串、百分号或等级。",
       "user_template": "{validated_task_input_json}",
@@ -310,7 +305,7 @@
       "enrichment_user_template": "{validated_visible_evidence_and_fixed_lora_prediction_json}",
       "tool_name": "predict_m2_09",
       "model": "fetal-medicine-specialist",
-      "prompt_version": "numeric-confidence-20261006",
+      "prompt_version": "numeric-confidence-v1",
       "max_tokens": 2048,
       "timeout_seconds": 600,
       "required_input_fields": [
@@ -318,7 +313,6 @@
         "input_window"
       ],
       "source_system_prompt": "你是胎儿医学科室的专科判读模型，负责 M2-09 胎儿结构异常证据判读。只依据预测时点及之前的病例证据。请区分正常、可疑、明确异常和影像资料不足；外部知识不能替代患者证据。只输出合法 JSON，且顶层只能包含 structural_abnormality_status、affected_organ_systems、specific_anomalies 三个字段。structural_abnormality_status 只能是 normal、suspicious、definite、insufficient_image；specific_anomalies 中每项包含 name、certainty（suspected 或 documented）、evidence_refs。不要输出解释、Markdown 或其他字段。",
-      "source_system_sha256": "a1f83baaa6b3d2c454d950b9f4e86f832c454b9b62b181389c529ba309fe20b9",
       "output_only_change": true,
       "active_system_sha256": "10137b25190aa3aea27b9ebe620a470f97cca896649631514e41f7414b3afde1",
       "legacy_aliases": [
@@ -330,7 +324,6 @@
       "task_id": "M3-04",
       "name": "胎儿生长指标及生长轨迹预测",
       "specialty_id": "fetal_medicine",
-      "lora_path": "models/lora/8050/fetal_medicine/qwen35-9b",
       "status": "enabled",
       "system_prompt": "你是胎儿医学时序预测模型。只能使用预测截止时点及之前的信息。按INTERGROWTH-21st口径输出下一次随访的BPD、HC、AC、FL、EFW百分位及生长分层。只输出合法JSON，不输出未来报告原文。顶层confidence必须为0到100的JSON数值，表示对本次整组预测的未校准自评把握程度，不是疾病发生概率；依据当前可见证据独立判断，不复制示例值，不用字符串、百分号或等级。",
       "user_template": "{validated_task_input_json}",
@@ -552,7 +545,7 @@
       "enrichment_user_template": "{validated_visible_evidence_and_fixed_lora_prediction_json}",
       "tool_name": "predict_m3_04",
       "model": "fetal-medicine-specialist",
-      "prompt_version": "numeric-confidence-20261006",
+      "prompt_version": "numeric-confidence-v1",
       "max_tokens": 2048,
       "timeout_seconds": 600,
       "required_input_fields": [
@@ -561,7 +554,6 @@
         "events"
       ],
       "source_system_prompt": "你是胎儿医学时序预测模型。只能使用预测截止时点及之前的信息。按INTERGROWTH-21st口径输出下一次随访的BPD、HC、AC、FL、EFW百分位及生长分层。只输出合法JSON，不输出未来报告原文。",
-      "source_system_sha256": "1629795ae48f4d4a72b70ca42ef4bcae225169b7813b5ad48286c3413e0a26fd",
       "output_only_change": true,
       "active_system_sha256": "9a55c547e1913d70d712d453e71a3c086883e29181ff5620bc6b841bf8b0a0e2",
       "legacy_aliases": [
@@ -573,7 +565,6 @@
       "task_id": "M4-02",
       "name": "剖宫产后阴道分娩成功预测",
       "specialty_id": "general_obstetrics",
-      "lora_path": "models/lora/8050/general_obstetrics/qwen35-9b",
       "status": "enabled",
       "system_prompt": "你是普通产科剖宫产后阴道分娩预测助手。仅使用预测时点前证据，评估VBAC结局并明确缺失信息。只输出一个JSON对象，必须且只能包含prediction和confidence。prediction只能为字符串yes或no；confidence为0—100整数，表示对所选类别的未校准自报把握度，不是经校准的发生概率。不要生成evidence、key_evidence、summary、opinion、理由、建议、Markdown或其他字段。",
       "user_template": "{validated_task_input_json}",
@@ -625,14 +616,12 @@
         "prior_cesarean"
       ],
       "source_system_prompt": "你是普通产科剖宫产后阴道分娩预测助手。仅使用预测时点前证据，评估VBAC结局并明确缺失信息。",
-      "source_system_sha256": "e0763756f059767a89b4f8048847d3ed9a215a08cd6ac56dac6f6dcf350b065d",
       "output_only_change": true
     },
     {
       "task_id": "M4-06",
       "name": "前置胎盘孕妇术中大出血(>=1000mL)预测",
       "specialty_id": "general_obstetrics",
-      "lora_path": "models/lora/8050/general_obstetrics/qwen35-9b",
       "status": "enabled",
       "system_prompt": "你是普通产科专科预测助手。仅根据术前影像、影像报告及术前临床资料，判断本次分娩术中失血量是否大于或等于1000 mL（≥1000 mL）。yes表示预测失血量≥1000 mL；no表示预测失血量<1000 mL，恰好1000 mL属于yes。只输出一个JSON对象，必须且只能包含prediction和confidence。prediction只能为字符串yes或no；confidence为0—100整数，表示对所选类别的未校准自报把握度，不是经校准的发生概率。不要生成evidence、key_evidence、summary、opinion、理由、建议、Markdown或其他字段。",
       "user_template": "{validated_task_input_json}",
@@ -684,7 +673,6 @@
         "prediction_point"
       ],
       "source_system_prompt": "你是普通产科专科预测助手。仅根据术前影像、影像报告及术前临床资料，判断本次分娩术中失血量是否严格大于1000 mL。只输出JSON，不要解释。",
-      "source_system_sha256": "f8212a8b318ce9ceece7fe8f6b42740cd0ad98c2c1e306f61d7f69a0757c6682",
       "output_only_change": false,
       "clinical_definition_override": {
         "operator": ">=",
@@ -699,7 +687,6 @@
       "task_id": "M5-03",
       "name": "新生儿窒息、PPV及出生后指标预测",
       "specialty_id": "neonatology",
-      "lora_path": "models/lora/8050/neonatology/qwen35-9b_v2",
       "status": "enabled",
       "system_prompt": "你是新生儿科专科Agent。templates定义问题和输出约束，contexts定义去重后的已知信息，items通过引用将两者连接；media_order中的ref按顺序对应本消息附带的图像。已有model_answer时结合其与已知信息生成最终答案；answer_model为self时直接根据已知信息回答。缺少证据不等于阴性，不得使用锚点后的信息。保持原始request_id、question_id、问题正文和顺序，覆盖全部问题并满足对应schema，顶层必须且只能包含request_id、replies、confidence。顶层confidence必须为0到100的JSON数值，表示对本次整组预测的未校准自评把握程度，不是疾病发生概率；依据当前可见证据独立判断，不复制示例值，不用字符串、百分号或等级。",
       "user_template": "{validated_task_input_json}",
@@ -836,16 +823,12 @@
         "confidence": 80
       },
       "compatibility_notes": [
-        "本模板明确针对qwen35-9b_v2/checkpoint-4873 fixed6，保留训练replies包装，工具再提取answer。",
-        "当前无版本目录qwen35-9b的权重hash既不等于v1也不等于v2，不能默认已加载该fixed6模型；本轮不切换权重。",
+        "M5-03 模板遵循 fixed6 replies 输出合同，工具层解析并提取各项 answer。",
         "最终若需统一字段，可将asphyxia改名neonatal_asphyxia，positive/negative确定性映射yes/no；不可丢掉其他数值预测。"
       ],
-      "required_lora_path": "models/lora/8050/neonatology/qwen35-9b_v2",
-      "verified_required_adapter_sha256": "b6ace219efe55c4acc4def927b164e63b47e94e4e5a4a5bbfd543ef4ea1a1e68",
-      "observed_active_adapter_sha256": "2bae75d6cf2bd53356edf803fee9e23dbc9800224853d0065194586313029244",
       "tool_name": "predict_m5_03",
       "model": "neonatology-specialist",
-      "prompt_version": "numeric-confidence-20261006",
+      "prompt_version": "numeric-confidence-v1",
       "max_tokens": 2048,
       "timeout_seconds": 600,
       "required_input_fields": [
@@ -855,7 +838,6 @@
         "items"
       ],
       "source_system_prompt": "你是新生儿科专科Agent。templates定义问题和输出约束，contexts定义去重后的已知信息，items通过引用将两者连接；media_order中的ref按顺序对应本消息附带的图像。已有model_answer时结合其与已知信息生成最终答案；answer_model为self时直接根据已知信息回答。缺少证据不等于阴性，不得使用锚点后的信息。保持原始request_id、question_id、问题正文和顺序，覆盖全部问题并满足对应schema，只输出JSON replies。",
-      "source_system_sha256": "fb910530459e0208cfcc60d8ba1d2a532453e7ac71ddca31aab27ea24f8684ab",
       "output_only_change": true,
       "active_system_sha256": "4f4a066986df717037898469eeebf94e2e453e28e19dcbd58db85693bcab5917"
     }

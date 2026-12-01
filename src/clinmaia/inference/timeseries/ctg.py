@@ -1,30 +1,48 @@
-"""Render FHR and TOCO sequences into clinical CTG-style PNG images."""
+"""Render FHR and TOCO sequences into clinical CTG-style PNG images with aligned time axes."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import matplotlib
+import numpy as np
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 
 def _parse_series(values: str | Sequence[float | int | None], low: float, high: float) -> list[float]:
+    """Parse a channel while preserving sample indices via ``np.nan`` for missing/invalid entries."""
     raw_values: Sequence[Any] = [item.strip() for item in values.split(",")] if isinstance(values, str) else values
     parsed: list[float] = []
     for item in raw_values:
         if item is None or item == "":
+            parsed.append(float(np.nan))
             continue
         try:
             value = float(item)
         except (TypeError, ValueError):
+            parsed.append(float(np.nan))
             continue
-        if low <= value <= high:
+        if math.isfinite(value) and low <= value <= high:
             parsed.append(value)
+        else:
+            parsed.append(float(np.nan))
     return parsed
+
+
+def align_ctg_series(
+    fhr: str | Sequence[float | int | None],
+    toco: str | Sequence[float | int | None],
+) -> tuple[list[float], list[float]]:
+    """Parse and index-align FHR and TOCO series without dropping missing samples."""
+    fhr_values = _parse_series(fhr, 50.0, 240.0)
+    toco_values = _parse_series(toco, 0.0, 100.0)
+    seq_len = min(len(fhr_values), len(toco_values))
+    return fhr_values[:seq_len], toco_values[:seq_len]
 
 
 def generate_ctg_image(
@@ -38,15 +56,20 @@ def generate_ctg_image(
     line_width: float = 1.2,
     min_length: int = 32,
 ) -> dict[str, Any]:
-    """Render fetal heart rate and TOCO waveforms into a CTG-style PNG image."""
-    fhr_values = _parse_series(fhr, 50.0, 240.0)
-    toco_values = _parse_series(toco, 0.0, 100.0)
-    seq_len = min(len(fhr_values), len(toco_values))
-    if seq_len < min_length:
-        return {"status": "too_short", "image_path": None, "sequence_length": seq_len}
+    """Render index-aligned fetal heart rate and TOCO waveforms into a CTG-style PNG image."""
+    fhr_values, toco_values = align_ctg_series(fhr, toco)
+    seq_len = len(fhr_values)
+    valid_fhr = sum(math.isfinite(v) for v in fhr_values)
+    valid_toco = sum(math.isfinite(v) for v in toco_values)
+    if seq_len < min_length or min(valid_fhr, valid_toco) < min_length:
+        return {
+            "status": "too_short",
+            "image_path": None,
+            "sequence_length": seq_len,
+            "valid_fhr_count": valid_fhr,
+            "valid_toco_count": valid_toco,
+        }
 
-    fhr_values = fhr_values[:seq_len]
-    toco_values = toco_values[:seq_len]
     x = list(range(seq_len))
     xticks = [int(i * seq_len / 6) for i in range(7)]
 
@@ -99,5 +122,7 @@ def generate_ctg_image(
         "status": "rendered",
         "image_path": str(out_path),
         "sequence_length": seq_len,
+        "valid_fhr_count": valid_fhr,
+        "valid_toco_count": valid_toco,
         "duration_minutes": round(seq_len / 4.0 / 60.0, 3),
     }
