@@ -36,7 +36,7 @@ export PYTHONSAFEPATH="${PYTHONSAFEPATH:-1}"
 export TOKENIZERS_PARALLELISM="${TOKENIZERS_PARALLELISM:-true}"
 export RAYON_NUM_THREADS="${RAYON_NUM_THREADS:-4}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
-export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True,garbage_collection_threshold:0.90}"
+export PYTORCH_ALLOC_CONF="${PYTORCH_ALLOC_CONF:-expandable_segments:True,garbage_collection_threshold:0.90}"
 export TORCH_NCCL_ASYNC_ERROR_HANDLING="${TORCH_NCCL_ASYNC_ERROR_HANDLING:-1}"
 export NCCL_DEBUG="${NCCL_DEBUG:-WARN}"
 export TMPDIR="${TMPDIR:-$ROOT_DIR/.tmp}"
@@ -50,11 +50,18 @@ else
   TRAINER_ARGS+=(--no-auto-resume)
 fi
 
-exec uv run --project "$ROOT_DIR" --no-sync accelerate launch \
-  --num_processes 4 \
-  --num_machines 1 \
-  --mixed_precision bf16 \
-  --dynamo_backend no \
-  --main_process_port "$MAIN_PROCESS_PORT" \
-  -m clinmaia train.lora \
+NUM_PROCESSES=4
+LAUNCH_ARGS=(uv run --project "$ROOT_DIR" --no-sync accelerate launch)
+if ((NUM_PROCESSES > 1)); then
+  LAUNCH_ARGS+=(--multi_gpu)
+fi
+LAUNCH_ARGS+=(
+  --num_processes "$NUM_PROCESSES"
+  --num_machines 1
+  --mixed_precision bf16
+  --dynamo_backend no
+  --main_process_port "$MAIN_PROCESS_PORT"
+  -m clinmaia train.lora
   "${TRAINER_ARGS[@]}"
+)
+exec "${LAUNCH_ARGS[@]}"

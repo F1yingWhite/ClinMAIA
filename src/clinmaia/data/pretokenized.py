@@ -180,10 +180,17 @@ def numeric_training_preflight(dataset, collator, report_path):
     rows = [0]
     images = sorted((dataset.root / "vision").glob("train_*.npz"))
     if images:
-        source_row = int(images[0].stem.split("_")[1])
-        rows.append(
-            int(np.flatnonzero(dataset.indices == source_row)[0]) if dataset.indices is not None else source_row
-        )
+        if dataset.indices is None:
+            source_row = int(images[0].stem.split("_")[1])
+            if 0 <= source_row < len(dataset):
+                rows.append(source_row)
+        else:
+            active_rows = set(dataset.indices.tolist())
+            for image in images:
+                source_row = int(image.stem.split("_")[1])
+                if source_row in active_rows:
+                    rows.append(int(np.flatnonzero(dataset.indices == source_row)[0]))
+                    break
     features = [dataset[row] for row in rows]
     batch = collator(features)
     for i, feature in enumerate(features):

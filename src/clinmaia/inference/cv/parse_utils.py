@@ -125,11 +125,14 @@ def extract_fields_by_regex(text: str, fields: list[str]) -> dict[str, Any] | No
     for field in fields:
         match = re.search(
             rf'["\']?{re.escape(field)}["\']?\s*:\s*'
-            r'("([^"\\]*(?:\\.[^"\\]*)*)"|\'([^\'\\]*(?:\\.[^\'\\]*)*)\'|([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?))',
+            r'("([^"\\]*(?:\\.[^"\\]*)*)"|\'([^\'\\]*(?:\\.[^\'\\]*)*)\'|([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)|\b(true|false)\b)',
             text,
             flags=re.IGNORECASE,
         )
         if not match:
+            continue
+        if match.group(5) is not None:
+            result[field] = match.group(5).lower() == "true"
             continue
         raw = match.group(2) or match.group(3) or match.group(4)
         if raw is None:

@@ -22,9 +22,9 @@ ONE_SHOT_NER_PARAGRAPH = (
     "（一）左心衰竭\n以肺循环淤血及心排血量降低为主要表现。\n"
 )
 
-ONE_SHOT_NER_OUTPUT = """{{"named_entities":
+ONE_SHOT_NER_OUTPUT = """{"named_entities":
     ["慢性心力衰竭","CHF","心血管疾病","21世纪","我国","2003年","发达国家","冠心病","高血压","2005年","高血压病","风湿性心脏病","瓣膜性心脏病","慢性肺心病","高原性心脏病","左心衰竭","右心衰竭","全心衰竭","肺循环淤血","心排血量降低"]
-}}
+}
 """
 
 NER_QUERY_PROMPT = f"""
@@ -68,7 +68,7 @@ NER_CONDITIONED_RE_SYSTEM = (
     "需将代词明确解析为其对应的具体名称以保持语义清晰\n"
 )
 
-NER_CONDITIONED_RE_OUTPUT = """{{"triples": [
+NER_CONDITIONED_RE_OUTPUT = """{"triples": [
     ["慢性心力衰竭","简称","CHF"],
     ["慢性心力衰竭","是...的终末期表现","心血管疾病"],
     ["慢性心力衰竭","患病率","0.9% (我国, 2003年)"],
@@ -88,7 +88,7 @@ NER_CONDITIONED_RE_OUTPUT = """{{"triples": [
     ["左心衰竭","主要表现","肺循环淤血"],
     ["左心衰竭","主要表现","心排血量降低"]
     ]
-}}
+}
 """
 
 

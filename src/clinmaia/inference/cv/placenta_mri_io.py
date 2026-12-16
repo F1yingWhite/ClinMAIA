@@ -19,8 +19,8 @@ class PlacentaMriRequest(TypedDict, total=False):
     accno: str
 
 
-PLACENTA_MRI_REQUIRED_INPUT_FIELDS = ("dicom_series_urls",)
-PLACENTA_MRI_OPTIONAL_INPUT_FIELDS = ("modality_id", "accno", "mri_montage_image_url")
+PLACENTA_MRI_REQUIRED_INPUT_FIELDS: tuple[str, ...] = ()
+PLACENTA_MRI_OPTIONAL_INPUT_FIELDS = ("dicom_series_urls", "mri_montage_image_url", "modality_id", "accno")
 PLACENTA_MRI_PHENOTYPE_OUTPUT_FIELDS = (
     "placenta_type",
     "placenta_type_probabilities",
@@ -31,15 +31,27 @@ PLACENTA_MRI_PHENOTYPE_OUTPUT_FIELDS = (
 
 
 def normalize_placenta_mri_request(payload: dict[str, Any]) -> PlacentaMriRequest:
-    raw_urls = payload.get("dicom_series_urls")
-    if not isinstance(raw_urls, list) or not raw_urls:
-        raise ValueError("dicom_series_urls must be a non-empty array of URL strings")
-    urls = [str(item).strip() for item in raw_urls if str(item).strip()]
-    if not urls:
-        raise ValueError("dicom_series_urls must contain at least one non-empty URL")
+    raw_montage = payload.get("mri_montage_image_url")
+    montage_url = str(raw_montage).strip() if raw_montage is not None and str(raw_montage).strip() else ""
 
-    request: PlacentaMriRequest = {"dicom_series_urls": urls}
-    for key in ("mri_montage_image_url", "modality_id", "accno"):
+    raw_urls = payload.get("dicom_series_urls")
+    urls: list[str] = []
+    if raw_urls is not None:
+        if not isinstance(raw_urls, list):
+            raise ValueError("dicom_series_urls must be a non-empty array of URL strings")
+        urls = [str(item).strip() for item in raw_urls if str(item).strip()]
+        if not urls and not montage_url:
+            raise ValueError("dicom_series_urls must contain at least one non-empty URL")
+
+    if not urls and not montage_url:
+        raise ValueError("either non-empty dicom_series_urls or mri_montage_image_url is required")
+
+    request: PlacentaMriRequest = {}
+    if urls:
+        request["dicom_series_urls"] = urls
+    if montage_url:
+        request["mri_montage_image_url"] = montage_url
+    for key in ("modality_id", "accno"):
         value = payload.get(key)
         if value is not None and str(value).strip():
             request[key] = str(value).strip()  # type: ignore[literal-required]

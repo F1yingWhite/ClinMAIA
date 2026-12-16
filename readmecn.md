@@ -61,7 +61,7 @@ third_party/         精简 uni2ts 核心及第三方来源说明
 
 ## 安装
 
-使用 Python **3.13** 和 [uv](https://docs.astral.sh/uv/)。默认使用官方 PyPI 源；如需使用自定义镜像源，可通过 `UV_DEFAULT_INDEX` 指定。从仓库根目录执行：
+使用 Python **3.13** 和 [uv](https://docs.astral.sh/uv/)。`uv.lock` 默认绑定官方 PyPI 源；如需通过 `UV_DEFAULT_INDEX` 使用自定义镜像源，请将命令中的 `--locked` 替换为 `--frozen`（或省略 `--locked`）。从仓库根目录执行：
 
 ```bash
 uv sync --locked

@@ -63,7 +63,7 @@ third_party/         Trimmed uni2ts core and attribution
 
 ## Installation
 
-Use Python **3.13** and [uv](https://docs.astral.sh/uv/). Official PyPI is the default package index; if you prefer a custom PyPI mirror, set `UV_DEFAULT_INDEX`. Run commands from the repository root:
+Use Python **3.13** and [uv](https://docs.astral.sh/uv/). Official PyPI is the default package index recorded in `uv.lock`; if you override it with a custom PyPI mirror via `UV_DEFAULT_INDEX`, replace `--locked` with `--frozen` (or omit `--locked`). Run commands from the repository root:
 
 ```bash
 uv sync --locked

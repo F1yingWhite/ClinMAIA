@@ -400,7 +400,7 @@ class HippoRAG:
 
         fact_keys = [compute_mdhash_id(str(list(t)), prefix="fact-") for t in triples]
         fact_strings = [str(list(t)) for t in triples]
-        entities = {entity for t in triples for entity in (t[0], t[2])}
+        entities = {entity.lower() for t in triples for entity in (t[0], t[2])}
 
         self.entity_embedding_store.insert_strings(list(entities))
         self.fact_embedding_store.insert_strings(fact_strings)
@@ -420,8 +420,8 @@ class HippoRAG:
         current_graph_nodes = set(self.graph.vs["name"]) if "name" in self.graph.vs.attribute_names() else set()
         existing_edge_pairs, facts_with_entity_edges = self._existing_edge_pairs()
         for triple, fact_key in tqdm(zip(triples, fact_keys, strict=False), desc="Building Edges", total=len(triples)):
-            ent1_key = compute_mdhash_id(triple[0], prefix="entity-")
-            ent2_key = compute_mdhash_id(triple[2], prefix="entity-")
+            ent1_key = compute_mdhash_id(triple[0].lower(), prefix="entity-")
+            ent2_key = compute_mdhash_id(triple[2].lower(), prefix="entity-")
             self.ent_node_to_target_ids[ent1_key] = self.ent_node_to_target_ids.get(ent1_key, set()) | {fact_key}
             self.ent_node_to_target_ids[ent2_key] = self.ent_node_to_target_ids.get(ent2_key, set()) | {fact_key}
             is_new_fact = fact_key not in current_graph_nodes
@@ -493,6 +493,20 @@ class HippoRAG:
             self.ent_node_to_target_ids = {}
             self._add_text_graph_edges(self.target_node_keys, chunk_triples, [[] for _ in self.target_node_keys])
             self.node_to_node_stats = {}
+        elif self.mode == "triple" and not self.ent_node_to_target_ids:
+            self.ent_node_to_target_ids = {}
+            known_entities = set(self.node_name_to_vertex_idx) | set(self.entity_node_keys)
+            for fact_key in self.target_node_keys:
+                fact = _safe_parse_fact(self.fact_embedding_store.get_row(fact_key)["content"])
+                for raw_entity in (fact[0], fact[2]):
+                    lower_key = compute_mdhash_id(raw_entity.lower(), prefix="entity-")
+                    raw_key = compute_mdhash_id(raw_entity, prefix="entity-")
+                    ent_key = (
+                        lower_key
+                        if lower_key in known_entities
+                        else (raw_key if raw_key in known_entities else lower_key)
+                    )
+                    self.ent_node_to_target_ids.setdefault(ent_key, set()).add(fact_key)
 
         self.ready_to_retrieve = True
 
@@ -574,30 +588,37 @@ class HippoRAG:
         target_weights = np.zeros(num_vertices, dtype=np.float64)
 
         for rank, fact in enumerate(top_k_facts):
-            subject_phrase, object_phrase = fact[0].lower(), fact[2].lower()
             fact_score = (
                 float(query_fact_scores[top_k_fact_indices[rank]])
                 if query_fact_scores.ndim > 0
                 else float(query_fact_scores)
             )
-            for phrase in (subject_phrase, object_phrase):
-                phrase_key = compute_mdhash_id(content=phrase, prefix="entity-")
+            for raw_phrase in (fact[0], fact[2]):
+                lower_key = compute_mdhash_id(content=raw_phrase.lower(), prefix="entity-")
+                raw_key = compute_mdhash_id(content=raw_phrase, prefix="entity-")
+                if lower_key in self.node_name_to_vertex_idx:
+                    phrase_key = lower_key
+                elif raw_key in self.node_name_to_vertex_idx:
+                    phrase_key = raw_key
+                else:
+                    phrase_key = lower_key
                 phrase_id = self.node_name_to_vertex_idx.get(phrase_key)
                 if phrase_id is not None:
-                    phrase_weights[phrase_id] = fact_score
+                    weight = fact_score
                     target_count = len(self.ent_node_to_target_ids.get(phrase_key, set()))
                     if target_count > 0:
-                        phrase_weights[phrase_id] /= target_count
-                phrase_scores.setdefault(phrase, []).append(fact_score)
+                        weight /= target_count
+                    phrase_weights[phrase_id] += weight
+                phrase_scores.setdefault(phrase_key, []).append(fact_score)
 
-        for phrase, scores in phrase_scores.items():
-            linking_score_map[phrase] = float(np.mean(scores))
+        for phrase_key, scores in phrase_scores.items():
+            linking_score_map[phrase_key] = float(np.mean(scores))
 
         if link_top_k:
             linking_score_map = dict(
                 sorted(linking_score_map.items(), key=lambda item: item[1], reverse=True)[:link_top_k]
             )
-            top_k_phrase_keys = {compute_mdhash_id(p, prefix="entity-") for p in linking_score_map}
+            top_k_phrase_keys = set(linking_score_map)
             for phrase_key, pid in self.node_name_to_vertex_idx.items():
                 if phrase_key not in top_k_phrase_keys:
                     phrase_weights[pid] = 0.0

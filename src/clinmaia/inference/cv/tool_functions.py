@@ -45,8 +45,7 @@ def _open_medical_rgb_image(path: Path) -> Image.Image:
 
 
 def _load_image_from_url(image_url: str) -> Image.Image:
-    suffix = Path(str(image_url)).suffix or ".dcm"
-    with materialize_media_uri(image_url, suffix=suffix) as local_path:
+    with materialize_media_uri(image_url, suffix=None) as local_path:
         return _open_medical_rgb_image(local_path)
 
 
@@ -72,7 +71,7 @@ def localize_fetal_region_ellipse(
 
 
 def analyze_placenta_mri_phenotype(
-    dicom_series_urls: list[str],
+    dicom_series_urls: list[str] | None = None,
     modality_id: str | None = None,
     accno: str | None = None,
     mri_montage_image_url: str | None = None,

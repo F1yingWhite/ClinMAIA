@@ -1,7 +1,7 @@
 """Deterministic evidence checks; these do not certify clinical accuracy."""
 
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 
 from .evidence_store import EvidenceStore
 
@@ -60,14 +60,30 @@ def evaluate_output_quality(case_data, response):
                     "event_time": d.get("event_time"),
                 }
             )
-    labor = (case_data.get("delivery") or {}).get("labor_observations", [])
-    if 1 < len(labor) <= 3:
-        times = sorted(datetime.fromisoformat(x["event_time"]) for x in labor)
-        if (times[-1] - times[0]).total_seconds() > 86400:
-            for match in re.finditer(r"停滞|进展(?:速度)?(?:较慢|缓慢)|产程延长", text):
-                preceding = text[max(0, match.start() - 20) : match.start()]
-                if not re.search(r"无法|不能|不足|不宜|不支持|不能确认", preceding):
-                    issues.append({"type": "sparse_multiday_labor_claim_requires_review", "claim": match.group()})
+    delivery = case_data.get("delivery") if isinstance(case_data, dict) else None
+    labor = delivery.get("labor_observations") if isinstance(delivery, dict) else None
+    if isinstance(labor, list) and 1 < len(labor) <= 3:
+        parsed_times = []
+        for entry in labor:
+            if not isinstance(entry, dict):
+                continue
+            raw_time = entry.get("event_time")
+            if not isinstance(raw_time, str) or not raw_time.strip():
+                continue
+            try:
+                dt = datetime.fromisoformat(raw_time.strip().replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if dt.tzinfo is not None:
+                dt = dt.astimezone(UTC).replace(tzinfo=None)
+            parsed_times.append(dt)
+        if len(parsed_times) > 1:
+            times = sorted(parsed_times)
+            if (times[-1] - times[0]).total_seconds() > 86400:
+                for match in re.finditer(r"停滞|进展(?:速度)?(?:较慢|缓慢)|产程延长", text):
+                    preceding = text[max(0, match.start() - 20) : match.start()]
+                    if not re.search(r"无法|不能|不足|不宜|不支持|不能确认", preceding):
+                        issues.append({"type": "sparse_multiday_labor_claim_requires_review", "claim": match.group()})
     return {
         "requires_review": bool(issues),
         "issues": issues,

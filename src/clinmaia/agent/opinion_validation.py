@@ -126,23 +126,33 @@ def validate_answer_coverage(opinion, questions):
     valid = {f"Q{i + 1}" for i in range(len(questions))}
     seen = set()
     errors = []
-    rejected = set()
-    for answer in opinion.answers:
+    identities = []
+    rejected_identities = set()
+    rejected_indices = set()
+    for idx, answer in enumerate(opinion.answers):
         identity = answer.question_id or (
             f"Q{questions.index(answer.question) + 1}" if answer.question in questions else ""
         )
+        identities.append(identity)
         if not identity or identity not in valid:
             errors.append({"loc": ["answers", answer.question_id], "type": "unknown_question"})
+            rejected_indices.add(idx)
         elif identity in seen:
             errors.append({"loc": ["answers", identity], "type": "duplicate_question"})
+            rejected_identities.add(identity)
         elif (
             answer.question and answer.question in questions and identity != f"Q{questions.index(answer.question) + 1}"
         ):
             errors.append({"loc": ["answers", identity], "type": "question_identity_mismatch"})
-        seen.add(identity)
+            rejected_identities.add(identity)
+        if identity:
+            seen.add(identity)
     if errors:
-        rejected = {str(e["loc"][-1]) for e in errors}
-        opinion.answers = [a for a in opinion.answers if a.question_id not in rejected]
+        opinion.answers = [
+            answer
+            for idx, (answer, identity) in enumerate(zip(opinion.answers, identities, strict=True))
+            if idx not in rejected_indices and identity not in rejected_identities
+        ]
         opinion.output_validation.setdefault("errors", []).extend(errors)
         opinion.output_validation.update(status="coverage_error", fallback_used=True)
         opinion.quality_issues.append("answer_identity_error")

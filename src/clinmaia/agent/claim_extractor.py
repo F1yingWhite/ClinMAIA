@@ -71,12 +71,13 @@ def _extract_output_claims(output: DepartmentOutput) -> list[ConflictClaim]:
                 seq=seq,
                 claim=f"{output.department_name} 判断整体风险等级为 {output.opinion.risk_level}",
                 claim_type="risk_level",
-                target=f"department_risk:{output.agent_id}",
+                target="overall_case_risk",
                 action=f"classify:{output.opinion.risk_level}",
                 polarity="positive",
                 time_horizon="current_encounter",
                 evidence_refs=evidence_refs,
                 confidence=_risk_confidence(output.opinion.risk_level),
+                subject_id="case",
             )
         )
         seq += 1
@@ -198,6 +199,7 @@ def _claim(
     time_horizon: str,
     evidence_refs: list[str],
     confidence: str,
+    subject_id: str | None = None,
 ) -> ConflictClaim:
     claim = _clean_text(claim)
     return ConflictClaim(
@@ -217,7 +219,7 @@ def _claim(
             _bounded(polarity, {"positive", "negative", "uncertain", "not_applicable"}, "uncertain"),
         ),
         time_horizon=time_horizon,
-        subject_id=_subject(claim),
+        subject_id=_subject(claim) if subject_id is None else subject_id,
         condition=_condition(claim),
         evidence_refs=_dedupe(evidence_refs),
         confidence=cast(Any, _bounded(confidence, {"high", "medium", "low", "unknown"}, "unknown")),
@@ -388,7 +390,7 @@ def _clean_text(value: Any, *, max_chars: int = 500) -> str:
 
 
 def _normalize_text(value: str) -> str:
-    return re.sub(r"\\s+", "", str(value or "").lower())
+    return re.sub(r"\s+", "", str(value or "").lower())
 
 
 def _contains_any(text: str, terms: tuple[str, ...]) -> bool:

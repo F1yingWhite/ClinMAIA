@@ -90,7 +90,6 @@ def parser():
     pa.add_argument("--epochs", type=int, default=60)
     pa.add_argument("--balance", type=float, default=0.5)
     pa.add_argument("--lr", type=float, default=0.0003)
-    pa.add_argument("--features", choices=["original", "canonical"], default="original")
     pa.add_argument("--hidden", type=int, default=256)
     pa.add_argument("--no-metadata", action="store_true")
     pa.add_argument("--metadata-augment", action="store_true")

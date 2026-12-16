@@ -351,8 +351,8 @@ def plot_task_panel(
         values = [scores[model.key].get(task.key) for model in models]
         heights = [float(value) if value is not None and math.isfinite(float(value)) else np.nan for value in values]
         bars = ax.bar(x, heights, color=colors, alpha=0.88, width=0.74)
-        annotate_best(ax, list(bars), values, task)
         set_axis_limits(ax, task, values)
+        annotate_best(ax, list(bars), values, task)
         ax.set_title(
             f"{task.label} ({task.metric_label}, {'higher' if task.direction == 'high' else 'lower'} better)",
             fontsize=15,

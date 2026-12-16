@@ -56,7 +56,7 @@ def make_handler(source_root: Path) -> type[BaseHTTPRequestHandler]:
             except PermissionError:
                 self.send_error(HTTPStatus.FORBIDDEN)
                 return
-            except FileNotFoundError:
+            except (OSError, ValueError):
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
             payload = cached_render(source.as_posix())

@@ -36,8 +36,9 @@ TASK_METADATA: dict[str, dict[str, Any]] = {
         "input_schema": {"ultrasound_image_url": "string: local path, file:// URI, or http(s) URL"},
     },
     "localize_fetal_region_ellipse": {
-        "title": "Fetal region ellipse localization",
+        "title": "Fetal region ellipse localization (M2-01)",
         "description": "Localize the main fetal region in one ultrasound image as a fitted ellipse.",
+        "paper_task_id": "M2-01",
         "required_fields": ["ultrasound_image_url"],
         "optional_fields": ["patient_id"],
         "input_schema": {
@@ -49,19 +50,20 @@ TASK_METADATA: dict[str, dict[str, Any]] = {
         "title": "Placenta MRI report generation (M2-05)",
         "description": "Generate a Chinese MRI report from a placenta MRI DICOM series or montage image.",
         "paper_task_id": "M2-05",
-        "required_fields": ["dicom_series_urls"],
-        "optional_fields": ["modality_id", "accno", "mri_montage_image_url"],
+        "required_fields": [],
+        "required_any_of": ["dicom_series_urls", "mri_montage_image_url"],
+        "optional_fields": ["dicom_series_urls", "mri_montage_image_url", "modality_id", "accno"],
         "input_schema": {
-            "dicom_series_urls": "array[string]: local paths, file:// URIs, or http(s) URLs",
+            "dicom_series_urls": "optional array[string]: local paths, file:// URIs, or http(s) URLs (required if mri_montage_image_url is omitted)",
             "modality_id": "optional string",
             "accno": "optional string",
-            "mri_montage_image_url": "optional string: prebuilt MRI montage image URL",
+            "mri_montage_image_url": "optional string: prebuilt MRI montage image URL (required if dicom_series_urls is omitted)",
         },
     },
     "classify_fetal_ultrasound_plane": {
-        "title": "Fetal ultrasound plane classification (M2-01)",
+        "title": "Fetal ultrasound plane classification (M2-02)",
         "description": "Classify one obstetric ultrasound image into one of six standard fetal planes.",
-        "paper_task_id": "M2-01",
+        "paper_task_id": "M2-02",
         "required_fields": ["ultrasound_image_url"],
         "optional_fields": ["patient_id"],
         "input_schema": {
@@ -70,9 +72,9 @@ TASK_METADATA: dict[str, dict[str, Any]] = {
         },
     },
     "measure_fetal_head_circumference": {
-        "title": "Fetal head circumference measurement (M2-02)",
+        "title": "Fetal head circumference measurement (M2-03)",
         "description": "Measure fetal head ellipse geometry and circumference from one ultrasound image.",
-        "paper_task_id": "M2-02",
+        "paper_task_id": "M2-03",
         "required_fields": ["ultrasound_image_url", "pixel_size_mm"],
         "optional_fields": ["annotation_image_url"],
         "input_schema": {
@@ -95,8 +97,11 @@ TASK_METADATA: dict[str, dict[str, Any]] = {
         "title": "Fundus condition classification",
         "description": "Predict one fundus condition label from one fundus image.",
         "required_fields": ["fundus_image_url"],
-        "optional_fields": [],
-        "input_schema": {"fundus_image_url": "string: local path, file:// URI, or http(s) URL"},
+        "optional_fields": ["decision_threshold"],
+        "input_schema": {
+            "fundus_image_url": "string: local path, file:// URI, or http(s) URL",
+            "decision_threshold": "optional number (legacy compatibility parameter)",
+        },
     },
     "generate_ultrasound_report": {
         "title": "Ultrasound report generation (M2-04)",
@@ -110,17 +115,16 @@ TASK_METADATA: dict[str, dict[str, Any]] = {
         },
     },
     "amniotic_fluid_volume": {
-        "title": "Amniotic fluid volume classification (M2-03)",
+        "title": "Amniotic fluid volume classification (M3-01)",
         "description": "Classify amniotic fluid volume from one obstetric ultrasound montage image.",
-        "paper_task_id": "M2-03",
+        "paper_task_id": "M3-01",
         "required_fields": ["ultrasound_montage_image_url"],
         "optional_fields": [],
         "input_schema": {"ultrasound_montage_image_url": "string: local path, file:// URI, or http(s) URL"},
     },
     "umbilical_cord_abnormality": {
-        "title": "Umbilical cord abnormality classification (M3-01)",
+        "title": "Umbilical cord abnormality classification",
         "description": "Detect nuchal cord and abnormal insertion from one obstetric ultrasound montage image.",
-        "paper_task_id": "M3-01",
         "required_fields": ["ultrasound_montage_image_url"],
         "optional_fields": [],
         "input_schema": {"ultrasound_montage_image_url": "string: local path, file:// URI, or http(s) URL"},
@@ -160,12 +164,12 @@ TASK_ALIASES.update(
         "fundus_conditions": "predict_fundus_multilabel_conditions",
         "ultrasound_report": "generate_ultrasound_report",
         "chest_xray": "classify_chest_xray_image",
-        "M2-01": "classify_fetal_ultrasound_plane",
-        "M2-02": "measure_fetal_head_circumference",
-        "M2-03": "amniotic_fluid_volume",
+        "M2-01": "localize_fetal_region_ellipse",
+        "M2-02": "classify_fetal_ultrasound_plane",
+        "M2-03": "measure_fetal_head_circumference",
         "M2-04": "generate_ultrasound_report",
         "M2-05": "analyze_placenta_mri_phenotype",
-        "M3-01": "umbilical_cord_abnormality",
+        "M3-01": "amniotic_fluid_volume",
         "M4-06": "postpartum_hemorrhage_risk",
         "M5-07": "classify_chest_xray_image",
     }
@@ -187,7 +191,23 @@ def _resolve_task_name(task_name: Any) -> str:
 def _validate_sample(task_name: str, sample: Any) -> dict[str, Any]:
     if not isinstance(sample, dict):
         raise HTTPException(status_code=400, detail="sample must be a JSON object")
-    missing = [field for field in TASK_METADATA[task_name]["required_fields"] if field not in sample]
+    metadata = TASK_METADATA[task_name]
+    allowed_fields = (
+        set(metadata.get("required_fields", ()))
+        | set(metadata.get("optional_fields", ()))
+        | set(metadata.get("required_any_of", ()))
+    )
+    unexpected = sorted(key for key in sample if key not in allowed_fields)
+    if unexpected:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "message": "unexpected field(s)",
+                "task_name": task_name,
+                "unexpected_fields": unexpected,
+            },
+        )
+    missing = [field for field in metadata["required_fields"] if field not in sample]
     if missing:
         raise HTTPException(
             status_code=400,
@@ -195,6 +215,20 @@ def _validate_sample(task_name: str, sample: Any) -> dict[str, Any]:
                 "message": "missing required field(s)",
                 "task_name": task_name,
                 "missing_fields": missing,
+            },
+        )
+    required_any_of = list(metadata.get("required_any_of", ()))
+    if required_any_of and not any(
+        sample.get(field) not in (None, "", [])
+        and (not isinstance(sample.get(field), str) or sample[field].strip())
+        for field in required_any_of
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "message": "missing required field(s)",
+                "task_name": task_name,
+                "required_any_of": required_any_of,
             },
         )
     return sample
@@ -240,7 +274,7 @@ def _predict(task_name: str, sample: dict[str, Any]) -> dict[str, Any]:
         raise
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except (FileNotFoundError, ValueError) as exc:
+    except (FileNotFoundError, TypeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

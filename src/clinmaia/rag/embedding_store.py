@@ -80,7 +80,7 @@ class EmbeddingStore:
             return {}
 
         texts_to_encode = [nodes_dict[hash_id]["content"] for hash_id in missing_ids]
-        missing_embeddings = self.embedding_model.batch_encode(texts_to_encode)
+        missing_embeddings = self.embedding_model.batch_encode(texts_to_encode, batch_size=self.batch_size)
         self._upsert(missing_ids, texts_to_encode, missing_embeddings)
         return None
 

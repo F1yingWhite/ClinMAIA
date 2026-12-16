@@ -1,9 +1,9 @@
 """ClinMAIA Genetics modality inference backend (M2-06, M2-07, M2-08).
 
 Supports the three manuscript genetic interpretation tasks:
-- ``genetic_wes_risk`` (M2-06): WES/VCF fetal single-gene disease risk interpretation
-- ``genetic_nipt_risk`` (M2-07): NIPT/NIPT-PLUS chromosomal screening interpretation
-- ``genetic_cnv_risk`` (M2-08): CMA/CNV copy-number risk interpretation
+- ``genetic_nipt_risk`` (M2-06): NIPT/NIPT-PLUS chromosomal screening interpretation
+- ``genetic_cnv_risk`` (M2-07): CMA/CNV copy-number risk interpretation
+- ``genetic_wes_risk`` (M2-08): WES/VCF fetal single-gene disease risk interpretation
 - ``genetic_report_interpretation``: compatibility dispatcher across the three tasks
 
 External Runtime Requirement
@@ -50,23 +50,23 @@ DISPATCH_TASK = "genetic_report_interpretation"
 
 TASK_METADATA: dict[str, dict[str, Any]] = {
     "genetic_wes_risk": {
-        "title": "WES/VCF fetal single-gene disease risk interpretation (M2-06)",
+        "title": "WES/VCF fetal single-gene disease risk interpretation (M2-08)",
         "description": "Interpret WES/VCF candidate variants with exact-allele Safe-RAG evidence.",
-        "paper_task_id": "M2-06",
+        "paper_task_id": "M2-08",
         "required_any": ["candidates", "report_text"],
         "optional_fields": ["case_id", "test_type", "genome_build", "complete_trio", "phenotypes"],
     },
     "genetic_nipt_risk": {
-        "title": "NIPT/NIPT-PLUS chromosomal risk interpretation (M2-07)",
+        "title": "NIPT/NIPT-PLUS chromosomal risk interpretation (M2-06)",
         "description": "Normalize NIPT indicators and generate screening-risk counseling output.",
-        "paper_task_id": "M2-07",
+        "paper_task_id": "M2-06",
         "required_any": ["observations", "report_text"],
         "optional_fields": ["event_id", "test_type", "gestational_age", "fetal_fraction"],
     },
     "genetic_cnv_risk": {
-        "title": "CMA/CNV copy-number risk interpretation (M2-08)",
+        "title": "CMA/CNV copy-number risk interpretation (M2-07)",
         "description": "Interpret CNV intervals with ClinGen dosage and interval Safe-RAG evidence.",
-        "paper_task_id": "M2-08",
+        "paper_task_id": "M2-07",
         "required_any": ["cnv_findings", "report_text"],
         "optional_fields": ["case_id", "test_type", "genome_build", "phenotypes"],
     },
@@ -89,9 +89,9 @@ TASK_METADATA: dict[str, dict[str, Any]] = {
 TASK_ALIASES: dict[str, str] = {name: name for name in TASK_METADATA}
 TASK_ALIASES.update(
     {
-        "M2-06": "genetic_wes_risk",
-        "M2-07": "genetic_nipt_risk",
-        "M2-08": "genetic_cnv_risk",
+        "M2-06": "genetic_nipt_risk",
+        "M2-07": "genetic_cnv_risk",
+        "M2-08": "genetic_wes_risk",
         "genetic_task10": "genetic_wes_risk",
         "genetic_task11": "genetic_nipt_risk",
         "genetic_task12": "genetic_cnv_risk",
@@ -164,7 +164,11 @@ def _resolve_task_name(task_name: Any) -> str:
 
 
 def _task_from_sample(sample: dict[str, Any]) -> str:
-    raw = str(sample.get("task_id") or sample.get("task") or "").lower().removeprefix("task")
+    raw_value = str(sample.get("task_id") or sample.get("task") or "").strip()
+    upper = raw_value.upper()
+    if upper in {"M2-06", "M2-07", "M2-08"}:
+        return {"M2-06": "genetic_nipt_risk", "M2-07": "genetic_cnv_risk", "M2-08": "genetic_wes_risk"}[upper]
+    raw = raw_value.lower().removeprefix("task")
     if raw in {"10", "11", "12"}:
         return {"10": "genetic_wes_risk", "11": "genetic_nipt_risk", "12": "genetic_cnv_risk"}[raw]
     test_type = str(sample.get("test_type") or "").upper()

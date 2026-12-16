@@ -18,6 +18,7 @@ from uuid import uuid4
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from ..app import verify_inference_request_auth
 from ..device_config import base_model_path_for
 from ..media_security import materialize_media_uri
 from ..shared_lora_runtime import (
@@ -1071,7 +1072,7 @@ def _task_entries() -> list[dict[str, Any]]:
     ]
 
 
-def create_app() -> FastAPI:
+def create_app(*, api_key: str | None = None) -> FastAPI:
     app = FastAPI(title="ClinMAIA Time-Series Inference Service", version="2.0.0")
 
     @app.exception_handler(HTTPException)
@@ -1079,7 +1080,8 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=error.status_code, content={"detail": error.detail})
 
     @app.get("/health")
-    def health() -> dict[str, Any]:
+    def health(request: Request) -> dict[str, Any]:
+        verify_inference_request_auth(request, api_key_override=api_key)
         service_health = (
             _service.health()
             if _service is not None
@@ -1093,11 +1095,13 @@ def create_app() -> FastAPI:
         }
 
     @app.get("/tasks")
-    def tasks() -> dict[str, Any]:
+    def tasks(request: Request) -> dict[str, Any]:
+        verify_inference_request_auth(request, api_key_override=api_key)
         return {"task_count": len(SUPPORTED_TASKS), "supported_tasks": _task_entries()}
 
     @app.post("/predict")
     async def predict(request: Request) -> dict[str, Any]:
+        verify_inference_request_auth(request, api_key_override=api_key)
         try:
             payload = await request.json()
         except json.JSONDecodeError as exc:
@@ -1114,6 +1118,7 @@ def create_app() -> FastAPI:
 
     @app.post("/predict/{task_name}")
     async def predict_by_path(task_name: str, request: Request) -> dict[str, Any]:
+        verify_inference_request_auth(request, api_key_override=api_key)
         try:
             payload = await request.json()
         except json.JSONDecodeError as exc:

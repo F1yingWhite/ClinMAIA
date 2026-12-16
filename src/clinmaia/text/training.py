@@ -236,6 +236,8 @@ def main():
         parser.error("Context length and batch sizes must be positive")
     if args.max_samples is not None and args.max_samples < 1:
         parser.error("--max-samples must be positive")
+    if not 0.0 <= args.warmup_ratio < 1.0:
+        parser.error("--warmup-ratio must be in [0, 1)")
     output = Path(args.output_dir)
     output_nonempty = output.exists() and any(output.iterdir())
     if output_nonempty and not args.resume_from_checkpoint:
@@ -337,12 +339,11 @@ def main():
     )
     training_args = make_training_arguments(
         output_dir=args.output_dir,
-        overwrite_output_dir=False,
         num_train_epochs=args.num_train_epochs,
         per_device_train_batch_size=args.per_device_train_batch_size,
         gradient_accumulation_steps=args.gradient_accumulation_steps,
         learning_rate=args.learning_rate,
-        warmup_ratio=args.warmup_ratio,
+        warmup_steps=args.warmup_ratio,
         lr_scheduler_type="cosine",
         logging_steps=args.logging_steps,
         save_steps=args.save_steps,

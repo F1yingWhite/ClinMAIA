@@ -125,7 +125,8 @@ def train_epoch(model, loader, optimizer, weights, task, device):
     model.train()
     running = 0.0
     for batch in loader:
-        features = batch["features"].to(device, non_blocking=True)
+        feature_dtype = torch.float32 if torch.device(device).type != "cuda" else None
+        features = batch["features"].to(device, dtype=feature_dtype, non_blocking=True)
         mask = batch["page_mask"].to(device, non_blocking=True)
         metadata = batch["metadata"].to(device, non_blocking=True)
         target = batch["target"].to(device, non_blocking=True)
@@ -149,8 +150,8 @@ def train_epoch(model, loader, optimizer, weights, task, device):
 def train(args: argparse.Namespace) -> None:
     if args.task not in {"M4-03", "M5-01"}:
         raise ValueError("CTG training requires task ID M4-03 or M5-01")
-    if args.epochs < 1 or args.batch_size < 1 or args.patience < 1 or args.learning_rate <= 0:
-        raise ValueError("Epochs, batch size, patience and learning rate must be positive")
+    if args.epochs < 1 or args.batch_size < 1 or args.patience < 1 or args.learning_rate <= 0 or args.workers < 0:
+        raise ValueError("Epochs, batch size, patience and learning rate must be positive, and workers non-negative")
     outputs = [args.output, args.output.with_suffix(".json"), args.output.with_suffix(".validation_probabilities.json")]
     if any(path.exists() for path in outputs):
         raise FileExistsError("Use an unused model and sidecar output path")
@@ -187,9 +188,9 @@ def train(args: argparse.Namespace) -> None:
         batch_size=args.batch_size,
         shuffle=True,
         collate_fn=collate_feature_records,
-        num_workers=0,
-        persistent_workers=False,
-        pin_memory=True,
+        num_workers=args.workers,
+        persistent_workers=args.workers > 0,
+        pin_memory=torch.device(args.device).type == "cuda",
     )
     config = ModelConfig(metadata_dim=6, dropout=args.dropout)
     model = (CTGGradeMIL(config) if args.task == "M4-03" else CTGApgarOrdinalMIL(config)).to(args.device)
@@ -282,8 +283,11 @@ def evaluate_records(
             with torch.autocast(
                 device_type=torch.device(device).type, dtype=torch.bfloat16, enabled=torch.device(device).type == "cuda"
             ):
+                feature_dtype = torch.float32 if torch.device(device).type != "cuda" else None
                 result = model(
-                    batch["features"].to(device), batch["page_mask"].to(device), batch["metadata"].to(device)
+                    batch["features"].to(device, dtype=feature_dtype),
+                    batch["page_mask"].to(device),
+                    batch["metadata"].to(device),
                 )
             for index, sample_id in enumerate(batch["sample_id"]):
                 if task == "M4-03":

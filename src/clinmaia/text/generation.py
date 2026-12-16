@@ -197,7 +197,7 @@ def main():
     tokenizer.truncation_side = "left"
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
-    model_kwargs = {"trust_remote_code": args.trust_remote_code, "torch_dtype": torch.bfloat16, "device_map": "auto"}
+    model_kwargs = {"trust_remote_code": args.trust_remote_code, "dtype": torch.bfloat16, "device_map": "auto"}
     if args.attn_implementation != "auto":
         model_kwargs["attn_implementation"] = args.attn_implementation
     loader_name = args.loader

@@ -234,8 +234,8 @@ async def reflect_department(
     changed = after.opinion.model_dump(include=EDITABLE_OPINION_FIELDS) != department.opinion.model_dump(
         include=EDITABLE_OPINION_FIELDS
     ) or any(r["before"] != r["after"] for r in after.prediction_revisions)
+    repairs: list[dict[str, str]] = []
     if parsed["decision"] == "keep" and changed:
-        repairs = locals().get("repairs", [])
         repairs.append(
             {
                 "kind": "keep_updates_discarded",
@@ -262,6 +262,7 @@ async def reflect_department(
         "evidence_refs": parsed["evidence_refs"],
         "conflict_ids": sorted(conflict_ids),
         "unresolved_conflict_ids": unresolved,
+        "repairs": repairs,
         "before_opinion": department.opinion.model_dump(),
         "after_opinion": after.opinion.model_dump(),
         "prediction_revisions": copy.deepcopy(after.prediction_revisions),

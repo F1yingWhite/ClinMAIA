@@ -142,7 +142,8 @@ def build(config):
     for kind in ("diagnosis", "tool_selection"):
         name = config.get(f"{kind}_annotations")
         if name and kind not in task_types:
-            raise ValueError("Tool annotations supplied while tool selection is disabled")
+            label = kind.replace("_", " ")
+            raise ValueError(f"{label.capitalize()} annotations supplied while {label} is disabled")
         annotations[kind] = unique_index(project_path(name), ("source_sample_id", "split")) if name else {}
     consumed = defaultdict(set)
     lineage = unique_index(source_private / "source_lineage.jsonl", ("task_id", "instance_id"))

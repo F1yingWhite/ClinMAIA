@@ -158,7 +158,7 @@ async def run(args):
         "enable_thinking": False,
         "collect_logprobs": args.collect_logprobs,
         "pid": os.getpid(),
-        "source_files": [str(path) for path in protocol_inference_source_paths(Path(__file__).resolve().parents[3])],
+        "source_files": [str(path) for path in protocol_inference_source_paths()],
     }
     write_json(args.output / "INFERENCE_CONFIG.json", manifest)
     with (args.output / "predictions.jsonl").open("x") as output:

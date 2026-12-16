@@ -56,8 +56,8 @@ SOURCE_FILES = (
     "continuous_main_auroc.csv",
     "continuous_not_delivered_sensitivity.csv",
     "model_catalog.csv",
-    "source_all_metrics_1196.csv",
 )
+DEFAULT_ALL_METRICS_SOURCE = "source_all_metrics_1196.csv"
 METRICS = (
     ("acc", "Accuracy"),
     ("f1", "F1 (positive class)"),
@@ -915,6 +915,17 @@ def audit_payload(
     return payload
 
 
+def resolve_source_names(data_dir: Path, *, auroc_only: bool) -> tuple[str, ...]:
+    if auroc_only:
+        return AUROC_SOURCE_NAMES
+    names = list(SOURCE_FILES)
+    if (data_dir / DEFAULT_ALL_METRICS_SOURCE).is_file():
+        names.append(DEFAULT_ALL_METRICS_SOURCE)
+    else:
+        names.extend(sorted(path.name for path in data_dir.glob("source_all_metrics_*.csv") if path.is_file()))
+    return tuple(names)
+
+
 def main() -> None:
     script_path = Path(__file__).resolve()
     portable = (script_path.parent / "data" / "continuous_main_auroc.csv").is_file()
@@ -947,7 +958,7 @@ def main() -> None:
     data_dir.mkdir(parents=True, exist_ok=True)
     tables = {}
     source_origins = {}
-    source_names = AUROC_SOURCE_NAMES if auroc_only else SOURCE_FILES
+    source_names = resolve_source_names(args.data_dir, auroc_only=auroc_only)
     for filename in source_names:
         origin = args.data_dir / filename
         source_origins[filename] = str(origin.resolve(strict=True))

@@ -64,6 +64,15 @@ def coordinator_generation_budget(messages, requested):
     return generation_budget(messages, requested, "MDT_COORDINATOR")
 
 
+def _estimate_text_tokens(text: str) -> int:
+    """Estimate tokens without a local HF tokenizer (CJK/non-ASCII ~1 token, ASCII ~4 chars/token)."""
+    if not text:
+        return 0
+    non_ascii = sum(1 for ch in text if ord(ch) > 127)
+    ascii_chars = len(text) - non_ascii
+    return non_ascii + (ascii_chars + 3) // 4
+
+
 def estimate_message_tokens(messages, role_prefix="MDT_COORDINATOR"):
     """Return (token_count, exact) without making a model request."""
     if _context_model_path(role_prefix):
@@ -79,9 +88,11 @@ def estimate_message_tokens(messages, role_prefix="MDT_COORDINATOR"):
             return len(tokens), True
         except Exception:
             pass
-    # Conservative fallback for mixed Chinese/JSON content in local unit tests.
-    chars = sum(len(str(message.get("content", ""))) for message in messages)
-    return chars + 32, False
+    # Realistic heuristic fallback when no local HF tokenizer is configured.
+    total = 8
+    for message in messages:
+        total += 4 + _estimate_text_tokens(str(message.get("content", "")))
+    return total, False
 
 
 def _role_endpoints(role_prefix: str) -> list[str]:
