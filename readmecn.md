@@ -4,7 +4,7 @@
 
 ClinMAIA 论文配套代码，覆盖多智能体多学科会诊（MDT）运行时、图增强知识检索、统一多模态推理路由、模型训练与评估。
 
-[English README](README.md)
+[English README](README.md) · [医生交叉研究 R 分析模块](clinician_evaluation/README.md)
 
 ## 研究概述
 
@@ -48,6 +48,7 @@ src/clinmaia/
   text/              文本训练、生成、评分与纵向评估
   evaluation/        推理、指标、bootstrap 与结果导出
   analysis/          结果读取与绘图
+clinician_evaluation/ R 4.4.1 分析，生成图 5、补充表 S4–S32 和补充图 S15–S17
 scripts/             评估、训练和服务入口
 cfg/                 数据、训练、服务和示例配置模板
 examples/            合成 MDT、推理、文本预测与评分样例
@@ -57,7 +58,25 @@ third_party/         精简 uni2ts 核心及第三方来源说明
 ### 仓库范围说明
 
 - **本仓库包含：** 完整多智能体 MDT 运行时（`agent/`）、HippoRAG PPR 知识检索（`rag/`）、四模态统一推理路由（`inference/`）、七项专科预测工具、临床协议与提示词（`clinical/`），以及共享时间序列 LoRA、文本任务、普通产科、新生儿专科任务 M5-03 和补充 CTG/pH/Moirai 开发基线的训练与评估流程。
-- **不在本仓库内：** 影像、遗传、母体医学与胎儿医学智能体的独立 LoRA 训练脚本、外部 `genediag` 遗传运行时与 SQLite 知识库（本地具备时可通过 `CLINMAIA_GENEDIAG_RUNTIME_ROOT` 挂载），以及医生交叉研究的 R 4.4.3 统计分析脚本。
+- **不在本仓库内：** 影像、遗传、母体医学与胎儿医学智能体的独立 LoRA 训练脚本、外部 `genediag` 遗传运行时与 SQLite 知识库（本地具备时可通过 `CLINMAIA_GENEDIAG_RUNTIME_ROOT` 挂载）。
+
+## 医生交叉研究分析
+
+[人机对比分析模块](clinician_evaluation/README.md)使用 **R 4.4.1** 生成图 5a–i、补充图 S15–S17 和补充表 S4–S32，可独立于 Python 环境运行。公开示例在本地生成合成记录。复算论文结果需要获得[四份研究输入文件](clinician_evaluation/docs/input_schema.md)的访问授权。
+
+如需按锁定版本运行快速示例，请在仓库根目录执行以下命令。
+
+```bash
+(
+  cd clinician_evaluation || exit 1
+  Rscript scripts/install.R --locked &&
+  Rscript scripts/install.R --check &&
+  Rscript run.R demo &&
+  Rscript tests/check_demo.R outputs/demo
+)
+```
+
+[模块说明](clinician_evaluation/README.md)还提供常规安装、完整示例、模型诊断和代码引用方法。
 
 ## 安装
 

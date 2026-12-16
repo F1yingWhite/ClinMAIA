@@ -4,7 +4,7 @@
 
 Code accompanying the ClinMAIA manuscript, covering the multi-agent MDT runtime, graph-enhanced knowledge retrieval, unified multimodal inference routing, model training and evaluation.
 
-[中文说明](readmecn.md)
+[中文说明](readmecn.md) · [Clinician crossover evaluation in R](clinician_evaluation/README.md)
 
 ## Study overview
 
@@ -50,6 +50,7 @@ src/clinmaia/
   text/              Text training, generation, scoring and longitudinal evaluation
   evaluation/        Inference, metrics, bootstrap and result export
   analysis/          Result readers and figures
+clinician_evaluation/ R 4.4.1 analyses for Figure 5 and Supplementary Tables S4–S32 and Figures S15–S17
 scripts/             Evaluation, training and serving entrypoints
 cfg/                 Data, training, serving and example configuration templates
 examples/            Synthetic MDT, inference, text prediction and score examples
@@ -59,7 +60,25 @@ third_party/         Trimmed uni2ts core and attribution
 ### Repository scope
 
 - **Included in this repository:** The full multi-agent MDT runtime (`agent/`), HippoRAG PPR knowledge retrieval (`rag/`), unified four-modality inference routing (`inference/`), seven specialty prediction tools, clinical protocols and prompts (`clinical/`), plus training and evaluation pipelines for shared time-series LoRA, text tasks, general obstetrics, neonatal specialty task M5-03, and supplementary CTG, pH and Moirai development baselines.
-- **Outside this repository:** Standalone LoRA training scripts for the Imaging, Genetics, Maternal and Fetal agents, the external `genediag` genetics runtime and SQLite knowledge base (invoked via `CLINMAIA_GENEDIAG_RUNTIME_ROOT` when present), and the R 4.4.3 statistical analysis scripts for the clinician crossover study.
+- **Outside this repository:** Standalone LoRA training scripts for the Imaging, Genetics, Maternal and Fetal agents, and the external `genediag` genetics runtime and SQLite knowledge base (invoked via `CLINMAIA_GENEDIAG_RUNTIME_ROOT` when present).
+
+## Clinician crossover evaluation
+
+The [R module](clinician_evaluation/README.md) generates Figure 5a–i, Supplementary Figures S15–S17 and Supplementary Tables S4–S32. It uses **R 4.4.1** and runs independently of the Python environment. The public example generates synthetic records locally. Reproducing the study estimates requires authorised access to the [four study inputs](clinician_evaluation/docs/input_schema.md).
+
+For a short demonstration with the locked package versions, start in the repository root.
+
+```bash
+(
+  cd clinician_evaluation || exit 1
+  Rscript scripts/install.R --locked &&
+  Rscript scripts/install.R --check &&
+  Rscript run.R demo &&
+  Rscript tests/check_demo.R outputs/demo
+)
+```
+
+The [module guide](clinician_evaluation/README.md) also covers standard installation, the full demonstration, model diagnostics and citation.
 
 ## Installation
 

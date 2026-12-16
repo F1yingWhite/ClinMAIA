@@ -1,0 +1,9 @@
+Task name	Outcome	Accuracy	Sensitivity	Specificity
+EOPE-GH-P	Early-onset pre-eclampsia	0.75	0.75	0.75
+EOPE-GH-P	Gestational hypertension	0.8125	0.75	0.875
+sPTB-P	Spontaneous preterm birth	0.75	0.75	0.75
+FSA-PR-P	High-risk pregnancy associated with fetal structural anomalies	0.8125	0.75	0.875
+VBAC-P	Successful vaginal birth after caesarean	0.8125	0.75	0.875
+PP-MIH-P	Major intraoperative haemorrhage (≥1,000 mL)	0.75	0.75	0.75
+NEA-PPV-P	Neonatal asphyxia	0.75	0.75	0.75
+NEA-PPV-P	Positive-pressure ventilation at birth	0.8125	0.75	0.875

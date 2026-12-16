@@ -1,0 +1,42 @@
+display	description	source	entry_point	output	study_rows	columns	synthetic_rows
+S4	Adjusted absolute gains (probability difference) with ClinMAIA assistance across eight primary classification outcomes.	R/02_main.R	main_tables	tables/S4.csv	8	8	8
+S5	Adjusted AI-assistance effects across classification metrics.	R/02_main.R	main_tables	tables/S5.csv	56	9	56
+S6	Fetal-growth trajectory prediction metrics with and without AI assistance.	R/03_growth.R	growth_tables	tables/S6.csv	10	15	10
+S7	Adjusted AI-assistance effects on fetal-growth trajectory prediction error.	R/03_growth.R	growth_tables	tables/S7.csv	10	7	10
+S8	Bland-Altman agreement for fetal-growth trajectory prediction.	R/03_growth.R	growth_tables	tables/S8.csv	10	12	10
+S9	Descriptive classification performance with and without AI assistance.	R/02_main.R	main_tables	tables/S9.csv	16	23	16
+S10	Adjusted AI-assistance effects on clinical interpretation time.	R/02_main.R	main_tables	tables/S10.csv	7	11	7
+S11	Human-AI decision patterns overall and by task, seniority and region.	R/02_main.R	main_tables	tables/S11.csv	49	11	49
+S12	ClinMAIA confidence and clinician uptake of AI recommendations by task.	R/04_uptake.R	uptake_tables	tables/S12.csv	8	9	8
+S13	Clinical confidence, calibration and discrimination with and without AI assistance.	R/05_AB.R	ab_tables	tables/S13.csv	16	16	16
+S14	High-confidence errors across prespecified confidence thresholds.	R/05_AB.R	ab_tables	tables/S14.csv	48	9	48
+S15	Adjusted AI-assistance effects on high-confidence errors.	R/05_AB.R	ab_tables	tables/S15.csv	24	12	24
+S16	Modification of AI-assisted classification effects by clinician seniority.	R/02_main.R	main_tables	tables/S16.csv	168	12	168
+S17	Modification of AI-assisted fetal-growth prediction effects by clinician seniority.	R/02_main.R	main_tables	tables/S17.csv	108	11	108
+S18	Modification of interpretation-time effects by clinician seniority.	R/02_main.R	main_tables	tables/S18.csv	21	9	21
+S19	Clinical confidence and calibration by clinician seniority.	R/05_AB.R	ab_tables	tables/S19.csv	48	14	48
+S20	Adjusted human-AI decision-process probabilities by clinician seniority.	R/05_AB.R	ab_tables	tables/S20.csv	48	8	48
+S21	Modification of AI-assisted classification effects by geographical region.	R/02_main.R	main_tables	tables/S21.csv	56	9	56
+S22	Adjusted classification performance by geographical region and AI assistance.	R/02_main.R	main_tables	tables/S22.csv	112	12	112
+S23	Modification of interpretation-time effects by geographical region.	R/02_main.R	main_tables	tables/S23.csv	7	7	7
+S24	Adjusted interpretation times by geographical region and AI assistance.	R/02_main.R	main_tables	tables/S24.csv	14	15	14
+S25	Adjusted human-AI decision-process probabilities by geographical region.	R/05_AB.R	ab_tables	tables/S25.csv	32	9	32
+S26	Standalone ClinMAIA performance across eight classification outcomes.	R/05_AB.R	ab_tables	tables/S26.csv	8	18	8
+S27	Standalone AI and AI-assisted clinician responses: potential oracle accuracy and conversion gaps.	R/05_AB.R	ab_tables	tables/S27.csv	49	14	49
+S28	Sensitivity analysis using fixed-centre and random-centre models.	R/02_main.R	main_tables	tables/S28.csv	56	13	56
+S29	Centre-specific AI-assisted effects on primary outcomes.	R/06_C.R	c_tables	tables/S29.csv	51	11	64
+S30	Three-way interaction of AI assistance, region and clinical experience.	R/06_C.R	c_tables	tables/S30.csv	8	9	8
+S31	Modification of AI-assisted effects by assigned task load.	R/06_C.R	c_tables	tables/S31.csv	9	9	16
+S32	Modification of AI-assisted effects by sequence, period and case set.	R/06_C.R	c_tables	tables/S32.csv	40	10	40
+FigS15	Agreement of fetal growth estimates with reference percentiles	R/03_growth.R	draw_S15	FigS15.pdf			
+FigS16	Uptake by AI confidence and AI correctness	R/07_figures.R	draw_S16	FigS16.pdf			
+FigS17	Standalone accuracy and potential versus realized gain	R/07_figures.R	draw_S17	FigS17.pdf			
+Fig5a	Crossover design and allocation	R/01_data.R + graphics/draw_figure5.R	prepare_supplement + S3	Figure5/panels/Figure5a.pdf			
+Fig5b	Adjusted performance and growth errors	R/09_figure5_models.R + graphics/draw_figure5.R	fig5_models	Figure5/panels/Figure5b.pdf			
+Fig5c	Coverage and determinate-response accuracy	R/09_figure5_models.R + graphics/draw_figure5.R	fig5_models	Figure5/panels/Figure5c.pdf			
+Fig5d	Interpretation time	R/09_figure5_models.R + graphics/draw_figure5.R	fig5_models	Figure5/panels/Figure5d.pdf			
+Fig5e	Joint AI and clinician correctness	R/09_figure5_models.R + graphics/draw_figure5.R	decision_panels	Figure5/panels/Figure5e.pdf			
+Fig5f	AI advice uptake by confidence and correctness	R/09_figure5_models.R + graphics/draw_figure5.R	decision_panels	Figure5/panels/Figure5f.pdf			
+Fig5g	Clinician confidence calibration	R/09_figure5_models.R + graphics/draw_figure5.R	decision_panels	Figure5/panels/Figure5g.pdf			
+Fig5h	Performance, time and decisions by experience	R/09_figure5_models.R + graphics/draw_figure5.R	fig5_models + decision_panels	Figure5/panels/Figure5h.pdf			
+Fig5i	Performance, time and decisions by region	R/09_figure5_models.R + graphics/draw_figure5.R	fig5_models + decision_panels	Figure5/panels/Figure5i.pdf			

@@ -1,0 +1,333 @@
+id	column	header	flat_header	title
+S4	1	Task name	Task name	Adjusted absolute gains (probability difference) with ClinMAIA assistance across eight primary classification outcomes.
+S4	2	Outcome	Outcome	Adjusted absolute gains (probability difference) with ClinMAIA assistance across eight primary classification outcomes.
+S4	3	Primary metric	Primary metric	Adjusted absolute gains (probability difference) with ClinMAIA assistance across eight primary classification outcomes.
+S4	4	Doctor alone (95% CI)	Doctor alone	Adjusted absolute gains (probability difference) with ClinMAIA assistance across eight primary classification outcomes.
+S4	5	Doctor alone (95% CI)	Doctor alone — 95% CI	Adjusted absolute gains (probability difference) with ClinMAIA assistance across eight primary classification outcomes.
+S4	6	Doctor + AI (95% CI)	Doctor + AI	Adjusted absolute gains (probability difference) with ClinMAIA assistance across eight primary classification outcomes.
+S4	7	Doctor + AI (95% CI)	Doctor + AI — 95% CI	Adjusted absolute gains (probability difference) with ClinMAIA assistance across eight primary classification outcomes.
+S4	8	Absolute gain	Absolute gain	Adjusted absolute gains (probability difference) with ClinMAIA assistance across eight primary classification outcomes.
+S5	1	Task name	Task name	Adjusted AI-assistance effects across classification metrics.
+S5	2	Outcome	Outcome	Adjusted AI-assistance effects across classification metrics.
+S5	3	Metric	Metric	Adjusted AI-assistance effects across classification metrics.
+S5	4	Seniority interaction P value	Seniority interaction P value	Adjusted AI-assistance effects across classification metrics.
+S5	5	OR (95% CI)	OR	Adjusted AI-assistance effects across classification metrics.
+S5	6	OR (95% CI)	OR — 95% CI	Adjusted AI-assistance effects across classification metrics.
+S5	7	Test statistic	Test statistic	Adjusted AI-assistance effects across classification metrics.
+S5	8	P value	P value	Adjusted AI-assistance effects across classification metrics.
+S5	9	Within-metric FDR-adjusted P value	Within-metric FDR-adjusted P value	Adjusted AI-assistance effects across classification metrics.
+S6	1	Outcome	Outcome	Fetal-growth trajectory prediction metrics with and without AI assistance.
+S6	2	AI assistance	AI assistance	Fetal-growth trajectory prediction metrics with and without AI assistance.
+S6	3	Response coverage	Response coverage	Fetal-growth trajectory prediction metrics with and without AI assistance.
+S6	4	Unable-to-answer rate	Unable-to-answer rate	Fetal-growth trajectory prediction metrics with and without AI assistance.
+S6	5	Invalid-response rate	Invalid-response rate	Fetal-growth trajectory prediction metrics with and without AI assistance.
+S6	6	Mean Absolute error	Mean Absolute error	Fetal-growth trajectory prediction metrics with and without AI assistance.
+S6	7	Mean squared error	Mean squared error	Fetal-growth trajectory prediction metrics with and without AI assistance.
+S6	8	Root mean squared error	Root mean squared error	Fetal-growth trajectory prediction metrics with and without AI assistance.
+S6	9	Mean Bias	Mean Bias	Fetal-growth trajectory prediction metrics with and without AI assistance.
+S6	10	SD of error	SD of error	Fetal-growth trajectory prediction metrics with and without AI assistance.
+S6	11	Median Absolute error	Median Absolute error	Fetal-growth trajectory prediction metrics with and without AI assistance.
+S6	12	Within 10 percentage points	Within 10 percentage points	Fetal-growth trajectory prediction metrics with and without AI assistance.
+S6	13	Number of centres	Number of centres	Fetal-growth trajectory prediction metrics with and without AI assistance.
+S6	14	Number of clinicians	Number of clinicians	Fetal-growth trajectory prediction metrics with and without AI assistance.
+S6	15	Number of cases	Number of cases	Fetal-growth trajectory prediction metrics with and without AI assistance.
+S7	1	Outcome	Outcome	Adjusted AI-assistance effects on fetal-growth trajectory prediction error.
+S7	2	Endpoint	Endpoint	Adjusted AI-assistance effects on fetal-growth trajectory prediction error.
+S7	3	Contrast	Contrast	Adjusted AI-assistance effects on fetal-growth trajectory prediction error.
+S7	4	Adjusted mean difference (beta)	Adjusted mean difference (beta)	Adjusted AI-assistance effects on fetal-growth trajectory prediction error.
+S7	5	Standard error	Standard error	Adjusted AI-assistance effects on fetal-growth trajectory prediction error.
+S7	6	95% CI	95% CI	Adjusted AI-assistance effects on fetal-growth trajectory prediction error.
+S7	7	P value	P value	Adjusted AI-assistance effects on fetal-growth trajectory prediction error.
+S8	1	Outcome	Outcome	Bland-Altman agreement for fetal-growth trajectory prediction.
+S8	2	AI assistance	AI assistance	Bland-Altman agreement for fetal-growth trajectory prediction.
+S8	3	Mean Bias (95% CI)	Mean Bias	Bland-Altman agreement for fetal-growth trajectory prediction.
+S8	4	Mean Bias (95% CI)	Mean Bias — 95% CI	Bland-Altman agreement for fetal-growth trajectory prediction.
+S8	5	SD of difference	SD of difference	Bland-Altman agreement for fetal-growth trajectory prediction.
+S8	6	Lower limit of agreement (95% CI)	Lower limit of agreement	Bland-Altman agreement for fetal-growth trajectory prediction.
+S8	7	Lower limit of agreement (95% CI)	Lower limit of agreement — 95% CI	Bland-Altman agreement for fetal-growth trajectory prediction.
+S8	8	Upper limit of agreement (95% CI)	Upper limit of agreement	Bland-Altman agreement for fetal-growth trajectory prediction.
+S8	9	Upper limit of agreement (95% CI)	Upper limit of agreement — 95% CI	Bland-Altman agreement for fetal-growth trajectory prediction.
+S8	10	Number of centres	Number of centres	Bland-Altman agreement for fetal-growth trajectory prediction.
+S8	11	Number of clinicians	Number of clinicians	Bland-Altman agreement for fetal-growth trajectory prediction.
+S8	12	Number of cases	Number of cases	Bland-Altman agreement for fetal-growth trajectory prediction.
+S9	1	Task name	Task name	Descriptive classification performance with and without AI assistance.
+S9	2	Outcome	Outcome	Descriptive classification performance with and without AI assistance.
+S9	3	AI assistance	AI assistance	Descriptive classification performance with and without AI assistance.
+S9	4	Response coverage	Response coverage	Descriptive classification performance with and without AI assistance.
+S9	5	Unable-to-answer rate	Unable-to-answer rate	Descriptive classification performance with and without AI assistance.
+S9	6	Invalid-response rate	Invalid-response rate	Descriptive classification performance with and without AI assistance.
+S9	7	Overall accuracy	Overall accuracy	Descriptive classification performance with and without AI assistance.
+S9	8	Overall sensitivity	Overall sensitivity	Descriptive classification performance with and without AI assistance.
+S9	9	Overall specificity	Overall specificity	Descriptive classification performance with and without AI assistance.
+S9	10	Accuracy	Accuracy	Descriptive classification performance with and without AI assistance.
+S9	11	Sensitivity	Sensitivity	Descriptive classification performance with and without AI assistance.
+S9	12	Specificity	Specificity	Descriptive classification performance with and without AI assistance.
+S9	13	Positive predictive value	Positive predictive value	Descriptive classification performance with and without AI assistance.
+S9	14	Negative predictive value	Negative predictive value	Descriptive classification performance with and without AI assistance.
+S9	15	F1 score	F1 score	Descriptive classification performance with and without AI assistance.
+S9	16	Macro F1 score	Macro F1 score	Descriptive classification performance with and without AI assistance.
+S9	17	Micro F1 score	Micro F1 score	Descriptive classification performance with and without AI assistance.
+S9	18	Weighted F1 score	Weighted F1 score	Descriptive classification performance with and without AI assistance.
+S9	19	Balanced accuracy	Balanced accuracy	Descriptive classification performance with and without AI assistance.
+S9	20	AUC	AUC	Descriptive classification performance with and without AI assistance.
+S9	21	Average precision	Average precision	Descriptive classification performance with and without AI assistance.
+S9	22	Brier score	Brier score	Descriptive classification performance with and without AI assistance.
+S9	23	Mean clinician Confidence	Mean clinician Confidence	Descriptive classification performance with and without AI assistance.
+S10	1	Task name	Task name	Adjusted AI-assistance effects on clinical interpretation time.
+S10	2	Time ratio (Doctor + AI vs Doctor alone) 95% CI	Time ratio (Doctor + AI vs Doctor alone)	Adjusted AI-assistance effects on clinical interpretation time.
+S10	3	Time ratio (Doctor + AI vs Doctor alone) 95% CI	Time ratio (Doctor + AI vs Doctor alone) — 95% CI	Adjusted AI-assistance effects on clinical interpretation time.
+S10	4	Test statistic	Test statistic	Adjusted AI-assistance effects on clinical interpretation time.
+S10	5	P value	P value	Adjusted AI-assistance effects on clinical interpretation time.
+S10	6	Percentage change	Percentage change	Adjusted AI-assistance effects on clinical interpretation time.
+S10	7	Seniority interaction P value	Seniority interaction P value	Adjusted AI-assistance effects on clinical interpretation time.
+S10	8	FDR-adjusted P value	FDR-adjusted P value	Adjusted AI-assistance effects on clinical interpretation time.
+S10	9	Number of centres	Number of centres	Adjusted AI-assistance effects on clinical interpretation time.
+S10	10	Number of clinicians	Number of clinicians	Adjusted AI-assistance effects on clinical interpretation time.
+S10	11	Number of cases	Number of cases	Adjusted AI-assistance effects on clinical interpretation time.
+S11	1	Scope	Scope	Human-AI decision patterns overall and by task, seniority and region.
+S11	2	Correct AI retention rate given AI correct	Correct AI retention rate given AI correct	Human-AI decision patterns overall and by task, seniority and region.
+S11	3	Human rescue rate given AI wrong	Human rescue rate given AI wrong	Human-AI decision patterns overall and by task, seniority and region.
+S11	4	Correct AI loss rate given AI correct	Correct AI loss rate given AI correct	Human-AI decision patterns overall and by task, seniority and region.
+S11	5	Correct AI non-retention rate given AI correct	Correct AI non-retention rate given AI correct	Human-AI decision patterns overall and by task, seniority and region.
+S11	6	Joint failure rate given AI wrong	Joint failure rate given AI wrong	Human-AI decision patterns overall and by task, seniority and region.
+S11	7	Human Unable-to-answer rate all	Human Unable-to-answer rate all	Human-AI decision patterns overall and by task, seniority and region.
+S11	8	Net human contribution per all	Net human contribution per all	Human-AI decision patterns overall and by task, seniority and region.
+S11	9	Outcome	Outcome	Human-AI decision patterns overall and by task, seniority and region.
+S11	10	Centre regions	Centre regions	Human-AI decision patterns overall and by task, seniority and region.
+S11	11	Seniority	Seniority	Human-AI decision patterns overall and by task, seniority and region.
+S12	1	Task name	Task name	ClinMAIA confidence and clinician uptake of AI recommendations by task.
+S12	2	Outcome	Outcome	ClinMAIA confidence and clinician uptake of AI recommendations by task.
+S12	3	AI Confidence format	AI Confidence format	ClinMAIA confidence and clinician uptake of AI recommendations by task.
+S12	4	Correct AI lower Confidence uptake, 95% CI	Correct AI lower Confidence uptake, 95% CI	ClinMAIA confidence and clinician uptake of AI recommendations by task.
+S12	5	Correct AI high Confidence uptake, 95% CI	Correct AI high Confidence uptake, 95% CI	ClinMAIA confidence and clinician uptake of AI recommendations by task.
+S12	6	Incorrect AI lower Confidence uptake, 95% CI	Incorrect AI lower Confidence uptake, 95% CI	ClinMAIA confidence and clinician uptake of AI recommendations by task.
+S12	7	Incorrect AI high Confidence uptake, 95% CI	Incorrect AI high Confidence uptake, 95% CI	ClinMAIA confidence and clinician uptake of AI recommendations by task.
+S12	8	Interaction P value	Interaction P value	ClinMAIA confidence and clinician uptake of AI recommendations by task.
+S12	9	FDR adjusted P value	FDR adjusted P value	ClinMAIA confidence and clinician uptake of AI recommendations by task.
+S13	1	Task name	Task name	Clinical confidence, calibration and discrimination with and without AI assistance.
+S13	2	Outcome	Outcome	Clinical confidence, calibration and discrimination with and without AI assistance.
+S13	3	AI assistance	AI assistance	Clinical confidence, calibration and discrimination with and without AI assistance.
+S13	4	Accuracy	Accuracy	Clinical confidence, calibration and discrimination with and without AI assistance.
+S13	5	Mean clinician Confidence	Mean clinician Confidence	Clinical confidence, calibration and discrimination with and without AI assistance.
+S13	6	Confidence-accuracy gap	Confidence-accuracy gap	Clinical confidence, calibration and discrimination with and without AI assistance.
+S13	7	Brier score	Brier score	Clinical confidence, calibration and discrimination with and without AI assistance.
+S13	8	ECE (10 bins)	ECE (10 bins)	Clinical confidence, calibration and discrimination with and without AI assistance.
+S13	9	Confidence-discrimination AUC	Confidence-discrimination AUC	Clinical confidence, calibration and discrimination with and without AI assistance.
+S13	10	High-Confidence error rate	High-Confidence error rate	Clinical confidence, calibration and discrimination with and without AI assistance.
+S13	11	Number of high-Confidence errors	Number of high-Confidence errors	Clinical confidence, calibration and discrimination with and without AI assistance.
+S13	12	Calibration intercept	Calibration intercept	Clinical confidence, calibration and discrimination with and without AI assistance.
+S13	13	Calibration slope	Calibration slope	Clinical confidence, calibration and discrimination with and without AI assistance.
+S13	14	Number of centres	Number of centres	Clinical confidence, calibration and discrimination with and without AI assistance.
+S13	15	Number of clinicians	Number of clinicians	Clinical confidence, calibration and discrimination with and without AI assistance.
+S13	16	Number of cases	Number of cases	Clinical confidence, calibration and discrimination with and without AI assistance.
+S14	1	Task name	Task name	High-confidence errors across prespecified confidence thresholds.
+S14	2	Outcome	Outcome	High-confidence errors across prespecified confidence thresholds.
+S14	3	AI assistance	AI assistance	High-confidence errors across prespecified confidence thresholds.
+S14	4	Confidence threshold	Confidence threshold	High-confidence errors across prespecified confidence thresholds.
+S14	5	Number of high-Confidence errors	Number of high-Confidence errors	High-confidence errors across prespecified confidence thresholds.
+S14	6	High-Confidence error rate	High-Confidence error rate	High-confidence errors across prespecified confidence thresholds.
+S14	7	Number of centres	Number of centres	High-confidence errors across prespecified confidence thresholds.
+S14	8	Number of clinicians	Number of clinicians	High-confidence errors across prespecified confidence thresholds.
+S14	9	Number of cases	Number of cases	High-confidence errors across prespecified confidence thresholds.
+S15	1	Task name	Task name	Adjusted AI-assistance effects on high-confidence errors.
+S15	2	Outcome	Outcome	Adjusted AI-assistance effects on high-confidence errors.
+S15	3	Confidence threshold	Confidence threshold	Adjusted AI-assistance effects on high-confidence errors.
+S15	4	OR (95% CI)	OR	Adjusted AI-assistance effects on high-confidence errors.
+S15	5	OR (95% CI)	OR — 95% CI	Adjusted AI-assistance effects on high-confidence errors.
+S15	6	Standard error	Standard error	Adjusted AI-assistance effects on high-confidence errors.
+S15	7	Test statistic	Test statistic	Adjusted AI-assistance effects on high-confidence errors.
+S15	8	P value	P value	Adjusted AI-assistance effects on high-confidence errors.
+S15	9	FDR-adjusted P value	FDR-adjusted P value	Adjusted AI-assistance effects on high-confidence errors.
+S15	10	Number of centres	Number of centres	Adjusted AI-assistance effects on high-confidence errors.
+S15	11	Number of clinicians	Number of clinicians	Adjusted AI-assistance effects on high-confidence errors.
+S15	12	Number of cases	Number of cases	Adjusted AI-assistance effects on high-confidence errors.
+S16	1	Task name	Task name	Modification of AI-assisted classification effects by clinician seniority.
+S16	2	Outcome	Outcome	Modification of AI-assisted classification effects by clinician seniority.
+S16	3	Metric	Metric	Modification of AI-assisted classification effects by clinician seniority.
+S16	4	Seniority interaction P value	Seniority interaction P value	Modification of AI-assisted classification effects by clinician seniority.
+S16	5	Seniority	Seniority	Modification of AI-assisted classification effects by clinician seniority.
+S16	6	Doctor alone	Doctor alone	Modification of AI-assisted classification effects by clinician seniority.
+S16	7	Doctor + AI	Doctor + AI	Modification of AI-assisted classification effects by clinician seniority.
+S16	8	AI effect	AI effect	Modification of AI-assisted classification effects by clinician seniority.
+S16	9	Effect SE	Effect SE	Modification of AI-assisted classification effects by clinician seniority.
+S16	10	Effect 95% CI	Effect 95% CI	Modification of AI-assisted classification effects by clinician seniority.
+S16	11	Effect P value	Effect P value	Modification of AI-assisted classification effects by clinician seniority.
+S16	12	FDR-adjusted effect P value	FDR-adjusted effect P value	Modification of AI-assisted classification effects by clinician seniority.
+S17	1	Outcome	Outcome	Modification of AI-assisted fetal-growth prediction effects by clinician seniority.
+S17	2	Metric	Metric	Modification of AI-assisted fetal-growth prediction effects by clinician seniority.
+S17	3	Seniority interaction P value	Seniority interaction P value	Modification of AI-assisted fetal-growth prediction effects by clinician seniority.
+S17	4	Seniority	Seniority	Modification of AI-assisted fetal-growth prediction effects by clinician seniority.
+S17	5	Doctor alone	Doctor alone	Modification of AI-assisted fetal-growth prediction effects by clinician seniority.
+S17	6	Doctor + AI	Doctor + AI	Modification of AI-assisted fetal-growth prediction effects by clinician seniority.
+S17	7	AI effect	AI effect	Modification of AI-assisted fetal-growth prediction effects by clinician seniority.
+S17	8	Effect SE	Effect SE	Modification of AI-assisted fetal-growth prediction effects by clinician seniority.
+S17	9	Effect 95% CI	Effect 95% CI	Modification of AI-assisted fetal-growth prediction effects by clinician seniority.
+S17	10	Effect P value	Effect P value	Modification of AI-assisted fetal-growth prediction effects by clinician seniority.
+S17	11	FDR-adjusted effect P value	FDR-adjusted effect P value	Modification of AI-assisted fetal-growth prediction effects by clinician seniority.
+S18	1	Task name	Task name	Modification of interpretation-time effects by clinician seniority.
+S18	2	Seniority	Seniority	Modification of interpretation-time effects by clinician seniority.
+S18	3	No AI geometric mean	No AI geometric mean	Modification of interpretation-time effects by clinician seniority.
+S18	4	AI geometric mean	AI geometric mean	Modification of interpretation-time effects by clinician seniority.
+S18	5	Time ratio (Doctor + AI vs Doctor alone)	Time ratio (Doctor + AI vs Doctor alone)	Modification of interpretation-time effects by clinician seniority.
+S18	6	Ratio 95% CI	Ratio 95% CI	Modification of interpretation-time effects by clinician seniority.
+S18	7	Effect P value	Effect P value	Modification of interpretation-time effects by clinician seniority.
+S18	8	Seniority interaction P value	Seniority interaction P value	Modification of interpretation-time effects by clinician seniority.
+S18	9	FDR-adjusted effect P value	FDR-adjusted effect P value	Modification of interpretation-time effects by clinician seniority.
+S19	1	Task name	Task name	Clinical confidence and calibration by clinician seniority.
+S19	2	Outcome	Outcome	Clinical confidence and calibration by clinician seniority.
+S19	3	AI assistance	AI assistance	Clinical confidence and calibration by clinician seniority.
+S19	4	Seniority	Seniority	Clinical confidence and calibration by clinician seniority.
+S19	5	Accuracy	Accuracy	Clinical confidence and calibration by clinician seniority.
+S19	6	Mean clinician Confidence	Mean clinician Confidence	Clinical confidence and calibration by clinician seniority.
+S19	7	Confidence-accuracy gap	Confidence-accuracy gap	Clinical confidence and calibration by clinician seniority.
+S19	8	Brier score	Brier score	Clinical confidence and calibration by clinician seniority.
+S19	9	ECE (10 bins)	ECE (10 bins)	Clinical confidence and calibration by clinician seniority.
+S19	10	Confidence-discrimination AUC	Confidence-discrimination AUC	Clinical confidence and calibration by clinician seniority.
+S19	11	High-Confidence error rate	High-Confidence error rate	Clinical confidence and calibration by clinician seniority.
+S19	12	Number of high-Confidence errors	Number of high-Confidence errors	Clinical confidence and calibration by clinician seniority.
+S19	13	Calibration intercept	Calibration intercept	Clinical confidence and calibration by clinician seniority.
+S19	14	Calibration slope	Calibration slope	Clinical confidence and calibration by clinician seniority.
+S20	1	Task name	Task name	Adjusted human-AI decision-process probabilities by clinician seniority.
+S20	2	Outcome	Outcome	Adjusted human-AI decision-process probabilities by clinician seniority.
+S20	3	Process	Process	Adjusted human-AI decision-process probabilities by clinician seniority.
+S20	4	Omnibus P value	Omnibus P value	Adjusted human-AI decision-process probabilities by clinician seniority.
+S20	5	Seniority	Seniority	Adjusted human-AI decision-process probabilities by clinician seniority.
+S20	6	Adjusted probability (95% CI)	Adjusted probability	Adjusted human-AI decision-process probabilities by clinician seniority.
+S20	7	Adjusted probability (95% CI)	Adjusted probability — 95% CI	Adjusted human-AI decision-process probabilities by clinician seniority.
+S20	8	FDR-adjusted omnibus P value	FDR-adjusted omnibus P value	Adjusted human-AI decision-process probabilities by clinician seniority.
+S21	1	Task name	Task name	Modification of AI-assisted classification effects by geographical region.
+S21	2	Outcome	Outcome	Modification of AI-assisted classification effects by geographical region.
+S21	3	Metric	Metric	Modification of AI-assisted classification effects by geographical region.
+S21	4	Interaction OR（95%CI）	Interaction OR	Modification of AI-assisted classification effects by geographical region.
+S21	5	Interaction OR（95%CI）	Interaction OR — 95% CI	Modification of AI-assisted classification effects by geographical region.
+S21	6	Test statistic	Test statistic	Modification of AI-assisted classification effects by geographical region.
+S21	7	Wald P value	Wald P value	Modification of AI-assisted classification effects by geographical region.
+S21	8	Interaction LRT P value	Interaction LRT P value	Modification of AI-assisted classification effects by geographical region.
+S21	9	FDR-adjusted interaction P value	FDR-adjusted interaction P value	Modification of AI-assisted classification effects by geographical region.
+S22	1	Task name	Task name	Adjusted classification performance by geographical region and AI assistance.
+S22	2	Outcome	Outcome	Adjusted classification performance by geographical region and AI assistance.
+S22	3	Metric	Metric	Adjusted classification performance by geographical region and AI assistance.
+S22	4	Centre regions	Centre regions	Adjusted classification performance by geographical region and AI assistance.
+S22	5	Adjusted estimate No AI （95% CI）	Adjusted estimate No AI	Adjusted classification performance by geographical region and AI assistance.
+S22	6	Adjusted estimate No AI （95% CI）	Adjusted estimate No AI — 95% CI	Adjusted classification performance by geographical region and AI assistance.
+S22	7	Adjusted estimate AI （95% CI）	Adjusted estimate AI	Adjusted classification performance by geographical region and AI assistance.
+S22	8	Adjusted estimate AI （95% CI）	Adjusted estimate AI — 95% CI	Adjusted classification performance by geographical region and AI assistance.
+S22	9	AI-associated gain (95% CI)	AI-associated gain	Adjusted classification performance by geographical region and AI assistance.
+S22	10	AI-associated gain (95% CI)	AI-associated gain — 95% CI	Adjusted classification performance by geographical region and AI assistance.
+S22	11	Region interaction P	Region interaction P	Adjusted classification performance by geographical region and AI assistance.
+S22	12	Gain P value	Gain P value	Adjusted classification performance by geographical region and AI assistance.
+S23	1	Task name	Task name	Modification of interpretation-time effects by geographical region.
+S23	2	Interaction coefficient on log-time scale	Interaction coefficient on log-time scale	Modification of interpretation-time effects by geographical region.
+S23	3	Ratio of time ratios	Ratio of time ratios	Modification of interpretation-time effects by geographical region.
+S23	4	Ratio 95% CI	Ratio 95% CI	Modification of interpretation-time effects by geographical region.
+S23	5	Wald P value	Wald P value	Modification of interpretation-time effects by geographical region.
+S23	6	Interaction LRT P value	Interaction LRT P value	Modification of interpretation-time effects by geographical region.
+S23	7	FDR-adjusted interaction P value	FDR-adjusted interaction P value	Modification of interpretation-time effects by geographical region.
+S24	1	Task name	Task name	Adjusted interpretation times by geographical region and AI assistance.
+S24	2	No AI geometric mean seconds	No AI geometric mean seconds	Adjusted interpretation times by geographical region and AI assistance.
+S24	3	AI geometric mean seconds	AI geometric mean seconds	Adjusted interpretation times by geographical region and AI assistance.
+S24	4	Time ratio (Doctor + AI vs Doctor alone)	Time ratio (Doctor + AI vs Doctor alone)	Adjusted interpretation times by geographical region and AI assistance.
+S24	5	Ratio 95% CI	Ratio 95% CI	Adjusted interpretation times by geographical region and AI assistance.
+S24	6	Region interaction P	Region interaction P	Adjusted interpretation times by geographical region and AI assistance.
+S24	7	Centre regions	Centre regions	Adjusted interpretation times by geographical region and AI assistance.
+S24	8	Adjusted estimate No AI (95%CI)	Adjusted estimate No AI	Adjusted interpretation times by geographical region and AI assistance.
+S24	9	Adjusted estimate No AI (95%CI)	Adjusted estimate No AI — 95% CI	Adjusted interpretation times by geographical region and AI assistance.
+S24	10	Adjusted estimate AI (95% CI)	Adjusted estimate AI	Adjusted interpretation times by geographical region and AI assistance.
+S24	11	Adjusted estimate AI (95% CI)	Adjusted estimate AI — 95% CI	Adjusted interpretation times by geographical region and AI assistance.
+S24	12	AI-associated gain	AI-associated gain	Adjusted interpretation times by geographical region and AI assistance.
+S24	13	Gain SE	Gain SE	Adjusted interpretation times by geographical region and AI assistance.
+S24	14	Gain 95% CI	Gain 95% CI	Adjusted interpretation times by geographical region and AI assistance.
+S24	15	Gain P value	Gain P value	Adjusted interpretation times by geographical region and AI assistance.
+S25	1	Task name	Task name	Adjusted human-AI decision-process probabilities by geographical region.
+S25	2	Outcome	Outcome	Adjusted human-AI decision-process probabilities by geographical region.
+S25	3	Process	Process	Adjusted human-AI decision-process probabilities by geographical region.
+S25	4	Omnibus P value	Omnibus P value	Adjusted human-AI decision-process probabilities by geographical region.
+S25	5	Seniority	Seniority	Adjusted human-AI decision-process probabilities by geographical region.
+S25	6	Adjusted probability	Adjusted probability	Adjusted human-AI decision-process probabilities by geographical region.
+S25	7	95% CI	95% CI	Adjusted human-AI decision-process probabilities by geographical region.
+S25	8	Centre regions	Centre regions	Adjusted human-AI decision-process probabilities by geographical region.
+S25	9	FDR-adjusted omnibus P value	FDR-adjusted omnibus P value	Adjusted human-AI decision-process probabilities by geographical region.
+S26	1	Task name	Task name	Standalone ClinMAIA performance across eight classification outcomes.
+S26	2	Outcome	Outcome	Standalone ClinMAIA performance across eight classification outcomes.
+S26	3	Primary metric	Primary metric	Standalone ClinMAIA performance across eight classification outcomes.
+S26	4	Accuracy (95% CI)	Accuracy	Standalone ClinMAIA performance across eight classification outcomes.
+S26	5	Accuracy (95% CI)	Accuracy — 95% CI	Standalone ClinMAIA performance across eight classification outcomes.
+S26	6	Sensitivity (95% CI)	Sensitivity	Standalone ClinMAIA performance across eight classification outcomes.
+S26	7	Sensitivity (95% CI)	Sensitivity — 95% CI	Standalone ClinMAIA performance across eight classification outcomes.
+S26	8	Specificity (95% CI)	Specificity	Standalone ClinMAIA performance across eight classification outcomes.
+S26	9	Specificity (95% CI)	Specificity — 95% CI	Standalone ClinMAIA performance across eight classification outcomes.
+S26	10	Positive predictive value (95% CI)	Positive predictive value	Standalone ClinMAIA performance across eight classification outcomes.
+S26	11	Positive predictive value (95% CI)	Positive predictive value — 95% CI	Standalone ClinMAIA performance across eight classification outcomes.
+S26	12	Negative predictive value (95% CI)	Negative predictive value	Standalone ClinMAIA performance across eight classification outcomes.
+S26	13	Negative predictive value (95% CI)	Negative predictive value — 95% CI	Standalone ClinMAIA performance across eight classification outcomes.
+S26	14	F1 score	F1 score	Standalone ClinMAIA performance across eight classification outcomes.
+S26	15	Macro F1 score	Macro F1 score	Standalone ClinMAIA performance across eight classification outcomes.
+S26	16	Balanced accuracy	Balanced accuracy	Standalone ClinMAIA performance across eight classification outcomes.
+S26	17	Response coverage	Response coverage	Standalone ClinMAIA performance across eight classification outcomes.
+S26	18	Unable-to-answer rate	Unable-to-answer rate	Standalone ClinMAIA performance across eight classification outcomes.
+S27	1	Scope	Scope	Standalone AI and AI-assisted clinician responses: potential oracle accuracy and conversion gaps.
+S27	2	Level	Level	Standalone AI and AI-assisted clinician responses: potential oracle accuracy and conversion gaps.
+S27	3	AI accuracy	AI accuracy	Standalone AI and AI-assisted clinician responses: potential oracle accuracy and conversion gaps.
+S27	4	Final human accuracy	Final human accuracy	Standalone AI and AI-assisted clinician responses: potential oracle accuracy and conversion gaps.
+S27	5	Potential oracle accuracy	Potential oracle accuracy	Standalone AI and AI-assisted clinician responses: potential oracle accuracy and conversion gaps.
+S27	6	Conversion gap	Conversion gap	Standalone AI and AI-assisted clinician responses: potential oracle accuracy and conversion gaps.
+S27	7	Both correct	Both correct	Standalone AI and AI-assisted clinician responses: potential oracle accuracy and conversion gaps.
+S27	8	AI only correct	AI only correct	Standalone AI and AI-assisted clinician responses: potential oracle accuracy and conversion gaps.
+S27	9	Human only correct	Human only correct	Standalone AI and AI-assisted clinician responses: potential oracle accuracy and conversion gaps.
+S27	10	Both wrong	Both wrong	Standalone AI and AI-assisted clinician responses: potential oracle accuracy and conversion gaps.
+S27	11	Task name	Task name	Standalone AI and AI-assisted clinician responses: potential oracle accuracy and conversion gaps.
+S27	12	Outcome	Outcome	Standalone AI and AI-assisted clinician responses: potential oracle accuracy and conversion gaps.
+S27	13	Seniority	Seniority	Standalone AI and AI-assisted clinician responses: potential oracle accuracy and conversion gaps.
+S27	14	Centre regions	Centre regions	Standalone AI and AI-assisted clinician responses: potential oracle accuracy and conversion gaps.
+S28	1	Task name	Task name	Sensitivity analysis using fixed-centre and random-centre models.
+S28	2	Outcome	Outcome	Sensitivity analysis using fixed-centre and random-centre models.
+S28	3	Metric	Metric	Sensitivity analysis using fixed-centre and random-centre models.
+S28	4	Random-centre OR (95% CI)	Random-centre OR	Sensitivity analysis using fixed-centre and random-centre models.
+S28	5	Random-centre OR (95% CI)	Random-centre OR — 95% CI	Sensitivity analysis using fixed-centre and random-centre models.
+S28	6	Random-centre Wald P value	Random-centre Wald P value	Sensitivity analysis using fixed-centre and random-centre models.
+S28	7	Random-centre LRT P value	Random-centre LRT P value	Sensitivity analysis using fixed-centre and random-centre models.
+S28	8	Random-centre FDR-adjusted LRT P value	Random-centre FDR-adjusted LRT P value	Sensitivity analysis using fixed-centre and random-centre models.
+S28	9	Fixed-centre OR (95% CI)	Fixed-centre OR	Sensitivity analysis using fixed-centre and random-centre models.
+S28	10	Fixed-centre OR (95% CI)	Fixed-centre OR — 95% CI	Sensitivity analysis using fixed-centre and random-centre models.
+S28	11	Fixed-centre Wald P value	Fixed-centre Wald P value	Sensitivity analysis using fixed-centre and random-centre models.
+S28	12	Fixed-centre LRT P value	Fixed-centre LRT P value	Sensitivity analysis using fixed-centre and random-centre models.
+S28	13	Fixed-centre FDR-adjusted LRT P value	Fixed-centre FDR-adjusted LRT P value	Sensitivity analysis using fixed-centre and random-centre models.
+S29	1	Task name	Task name	Centre-specific AI-assisted effects on primary outcomes.
+S29	2	Outcome	Outcome	Centre-specific AI-assisted effects on primary outcomes.
+S29	3	Primary metric	Primary metric	Centre-specific AI-assisted effects on primary outcomes.
+S29	4	Centre	Centre	Centre-specific AI-assisted effects on primary outcomes.
+S29	5	Term	Term	Centre-specific AI-assisted effects on primary outcomes.
+S29	6	OR	OR	Centre-specific AI-assisted effects on primary outcomes.
+S29	7	95% CI	95% CI	Centre-specific AI-assisted effects on primary outcomes.
+S29	8	Standard error	Standard error	Centre-specific AI-assisted effects on primary outcomes.
+S29	9	Test statistic	Test statistic	Centre-specific AI-assisted effects on primary outcomes.
+S29	10	P value	P value	Centre-specific AI-assisted effects on primary outcomes.
+S29	11	Within-outcome FDR-adjusted P value	Within-outcome FDR-adjusted P value	Centre-specific AI-assisted effects on primary outcomes.
+S30	1	Task name	Task name	Three-way interaction of AI assistance, region and clinical experience.
+S30	2	Outcome	Outcome	Three-way interaction of AI assistance, region and clinical experience.
+S30	3	Metric	Metric	Three-way interaction of AI assistance, region and clinical experience.
+S30	4	Three-way interaction OR (95% CI)	Three-way interaction OR	Three-way interaction of AI assistance, region and clinical experience.
+S30	5	Three-way interaction OR (95% CI)	Three-way interaction OR — 95% CI	Three-way interaction of AI assistance, region and clinical experience.
+S30	6	Test statistic	Test statistic	Three-way interaction of AI assistance, region and clinical experience.
+S30	7	Wald P value	Wald P value	Three-way interaction of AI assistance, region and clinical experience.
+S30	8	Three-way interaction LRT P value	Three-way interaction LRT P value	Three-way interaction of AI assistance, region and clinical experience.
+S30	9	FDR-adjusted three-way interaction P value	FDR-adjusted three-way interaction P value	Three-way interaction of AI assistance, region and clinical experience.
+S31	1	Task name	Task name	Modification of AI-assisted effects by assigned task load.
+S31	2	Outcome	Outcome	Modification of AI-assisted effects by assigned task load.
+S31	3	Primary metric	Primary metric	Modification of AI-assisted effects by assigned task load.
+S31	4	Interaction LRT P value	Interaction LRT P value	Modification of AI-assisted effects by assigned task load.
+S31	5	Term	Term	Modification of AI-assisted effects by assigned task load.
+S31	6	OR(95% CI)	OR	Modification of AI-assisted effects by assigned task load.
+S31	7	OR(95% CI)	OR — 95% CI	Modification of AI-assisted effects by assigned task load.
+S31	8	P value	P value	Modification of AI-assisted effects by assigned task load.
+S31	9	FDR-adjusted interaction P value	FDR-adjusted interaction P value	Modification of AI-assisted effects by assigned task load.
+S32	1	Task name	Task name	Modification of AI-assisted effects by sequence, period and case set.
+S32	2	Outcome	Outcome	Modification of AI-assisted effects by sequence, period and case set.
+S32	3	Primary metric	Primary metric	Modification of AI-assisted effects by sequence, period and case set.
+S32	4	Interaction	Interaction	Modification of AI-assisted effects by sequence, period and case set.
+S32	5	Interaction LRT P value	Interaction LRT P value	Modification of AI-assisted effects by sequence, period and case set.
+S32	6	Term	Term	Modification of AI-assisted effects by sequence, period and case set.
+S32	7	OR (95% CI)	OR	Modification of AI-assisted effects by sequence, period and case set.
+S32	8	OR (95% CI)	OR — 95% CI	Modification of AI-assisted effects by sequence, period and case set.
+S32	9	P value	P value	Modification of AI-assisted effects by sequence, period and case set.
+S32	10	FDR-adjusted interaction P value	FDR-adjusted interaction P value	Modification of AI-assisted effects by sequence, period and case set.
