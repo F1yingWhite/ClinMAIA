@@ -78,9 +78,20 @@ third_party/         精简 uni2ts 核心及第三方来源说明
 
 [模块说明](clinician_evaluation/README.md)还提供常规安装、完整示例、模型诊断和代码引用方法。
 
-## 安装
+## 系统要求与安装
 
-使用 Python **3.13** 和 [uv](https://docs.astral.sh/uv/)。`uv.lock` 默认绑定官方 PyPI 源；如需通过 `UV_DEFAULT_INDEX` 使用自定义镜像源，请将命令中的 `--locked` 替换为 `--frozen`（或省略 `--locked`）。从仓库根目录执行：
+### 系统要求
+
+- **操作系统：** Linux（x86_64，主力环境；`vllm` 与 CUDA 训练扩展需 Linux）。Python 离线评测/智能体工具及 `clinician_evaluation/`（R 模块）亦可在 macOS 和 Windows 上运行。
+- **软件依赖：** Python **3.13** 与 [uv](https://docs.astral.sh/uv/)（精确锁定版本见 [pyproject.toml](pyproject.toml) 与 [uv.lock](uv.lock)，含 `torch==2.11.0`、`transformers==5.12.1`、`accelerate==1.13.0`、`peft==0.19.1`、`vllm==0.20.0`）；医生交叉研究模块需 **R 4.4.1** 及 [clinician_evaluation/renv.lock](clinician_evaluation/renv.lock) 中锁定的 52 个 R 包。
+- **已验证测试环境：** Ubuntu 22.04.5 LTS（Linux x86_64）、Python 3.13.13、CUDA 13.0、PyTorch 2.11.0+cu130、Transformers 5.12.1、PEFT 0.19.1 及 R 4.4.1。
+- **硬件要求：**
+  - *普通桌面电脑（仅需 CPU，无需 GPU）：* 可直接运行离线合成样例（`agent.run --dry-run`、`text demo`）、指标评估、RAG 切分及完整的 `clinician_evaluation/` R 统计分析模块。
+  - *非标准硬件（NVIDIA CUDA GPU）：* 仅在运行 Qwen3.5-9B vLLM 推理服务（`--extra eval`）、多模态 LoRA 推理与模型训练（`--group training`）时需要（多卡训练配置见 [cfg/training/README.md](cfg/training/README.md)）。
+
+### 安装
+
+`uv.lock` 默认绑定官方 PyPI 源；如需通过 `UV_DEFAULT_INDEX` 使用自定义镜像源，请将命令中的 `--locked` 替换为 `--frozen`（或省略 `--locked`）。在普通宽带桌面机上执行 `uv sync --locked` 的典型安装耗时约为 **2–5 分钟**（若从源码编译 `--group training` 中的可选 CUDA 扩展则耗时更长）。从仓库根目录执行：
 
 ```bash
 uv sync --locked
@@ -126,20 +137,30 @@ uv run --no-sync clinmaia text --help
 uv run --no-sync clinmaia eval.general-obstetrics --help
 ```
 
-### 离线合成样例快速体验
+### 离线合成样例快速体验（Demo）
 
-先安装 `agent` 扩展依赖，再在合成母胎病例上离线运行 MDT 证据处理器与临床规划器确定性护栏（无需连接大模型服务）：
+以下两个离线演示均可在普通 CPU 桌面机上运行，无需 GPU 或模型权重：
+
+1. 先安装 `agent` 扩展依赖，再在合成母胎病例上离线运行 MDT 证据处理器与临床规划器确定性护栏（无需连接大模型服务）：
 
 ```bash
 uv sync --locked --extra agent
 uv run --no-sync clinmaia agent.run --input examples/mdt/demo_case.synthetic.json --dry-run
 ```
 
-使用合成样例计算二分类、多标签与纵向文本指标，无需加载模型权重：
+- **预期运行耗时：** 普通桌面机 `< 2 秒`（Linux CPU 实测约 0.4 秒）。
+- **预期输出：** 标准输出 JSON，包含 `"mode": "dry_run"`、`"case_id": "demo_mfm_001"`、`"case_phase": "mixed"`、`"evidence_count": 14`、8 类 `available_evidence_types`，以及覆盖全部四个专科（`maternal_medicine`、`fetal_medicine`、`general_obstetrics`、`neonatology`）的确定性 `guardrail_selected_agents`。
+
+2. 使用合成样例计算二分类、多标签与纵向文本指标，无需加载模型权重：
 
 ```bash
 uv run --no-sync clinmaia text demo --out outputs/examples/demo_metrics.json
 ```
+
+- **预期运行耗时：** 普通桌面机 `< 5 秒`（Linux CPU 实测约 1.5 秒）。
+- **预期输出：** 标准输出并写入 `outputs/examples/demo_metrics.json`，包含 `"data_type": "synthetic_examples"`、二分类指标（`n=8`、`auroc=0.8125`、`auprc=0.8542`）、多标签 `M5-05`（`macro_f1=0.8730`）与 `M5-06`（`macro_f1=0.9167`）指标，以及纵向 `continuous` 时间点结果（`early` AUROC `0.8125` → `late` AUROC `1.0`）。
+
+医生交叉研究 R 模块的快速示例（预计耗时 `10–20 秒`，输出 10 张 CSV 表格、1 份 Excel 工作簿及 2 份 PDF 图表并由 `check_demo.R` 校验）见上文[医生交叉研究分析](#医生交叉研究分析)。
 
 [examples/](examples/README.md) 内全部为合成样例，包括 [examples/mdt/demo_case.synthetic.json](examples/mdt/demo_case.synthetic.json)、[examples/text/](examples/text/)、[examples/inference_input.synthetic.json](examples/inference_input.synthetic.json) 与 [examples/output.synthetic.json](examples/output.synthetic.json)。
 

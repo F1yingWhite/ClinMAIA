@@ -80,9 +80,20 @@ For a short demonstration with the locked package versions, start in the reposit
 
 The [module guide](clinician_evaluation/README.md) also covers standard installation, the full demonstration, model diagnostics and citation.
 
-## Installation
+## System requirements and installation
 
-Use Python **3.13** and [uv](https://docs.astral.sh/uv/). Official PyPI is the default package index recorded in `uv.lock`; if you override it with a custom PyPI mirror via `UV_DEFAULT_INDEX`, replace `--locked` with `--frozen` (or omit `--locked`). Run commands from the repository root:
+### System requirements
+
+- **Operating systems:** Linux (x86_64, primary; required for `vllm` and CUDA training extensions). Core Python offline evaluation/agent tools and `clinician_evaluation/` (R) also run on macOS and Windows.
+- **Software dependencies:** Python **3.13** with [uv](https://docs.astral.sh/uv/) (exact pinned versions in [pyproject.toml](pyproject.toml) and [uv.lock](uv.lock), including `torch==2.11.0`, `transformers==5.12.1`, `accelerate==1.13.0`, `peft==0.19.1`, `vllm==0.20.0`); **R 4.4.1** with 52 pinned packages in [clinician_evaluation/renv.lock](clinician_evaluation/renv.lock) for the clinician crossover study.
+- **Tested environment:** Ubuntu 22.04.5 LTS (Linux x86_64), Python 3.13.13, CUDA 13.0, PyTorch 2.11.0+cu130, Transformers 5.12.1, PEFT 0.19.1, and R 4.4.1.
+- **Hardware requirements:**
+  - *Standard desktop computer (CPU only, no GPU required):* Offline synthetic demos (`agent.run --dry-run`, `text demo`), evaluation/scoring, RAG chunking, and the full `clinician_evaluation/` R analysis module.
+  - *Non-standard hardware (NVIDIA CUDA GPU):* Required only for full Qwen3.5-9B vLLM serving (`--extra eval`), multimodal LoRA inference, and LoRA/deep-learning training (`--group training`; multi-GPU configurations are documented in [cfg/training/README.md](cfg/training/README.md)).
+
+### Installation
+
+Official PyPI is the default package index recorded in `uv.lock`; if you override it with a custom PyPI mirror via `UV_DEFAULT_INDEX`, replace `--locked` with `--frozen` (or omit `--locked`). Typical installation time on a normal desktop computer with broadband internet is **2–5 minutes** for `uv sync --locked` (longer if compiling optional CUDA extensions in `--group training` from source). Run commands from the repository root:
 
 ```bash
 uv sync --locked
@@ -128,20 +139,30 @@ uv run --no-sync clinmaia text --help
 uv run --no-sync clinmaia eval.general-obstetrics --help
 ```
 
-### Offline synthetic quickstarts
+### Offline synthetic quickstarts (Demo)
 
-Install the `agent` extra, then run the MDT Evidence Processor and deterministic Clinical Planner guardrails locally on the synthetic maternal-fetal case without calling an LLM server:
+Both offline demos run on a normal CPU desktop computer without GPU hardware or model weights:
+
+1. Install the `agent` extra, then run the MDT Evidence Processor and deterministic Clinical Planner guardrails locally on the synthetic maternal-fetal case without calling an LLM server:
 
 ```bash
 uv sync --locked --extra agent
 uv run --no-sync clinmaia agent.run --input examples/mdt/demo_case.synthetic.json --dry-run
 ```
 
-Calculate binary, multilabel and longitudinal text metrics from synthetic predictions without loading model weights:
+- **Expected run time:** `< 2 seconds` on a normal desktop computer (~0.4 s measured on Linux CPU).
+- **Expected output:** JSON printed to stdout with `"mode": "dry_run"`, `"case_id": "demo_mfm_001"`, `"case_phase": "mixed"`, `"evidence_count": 14`, 8 `available_evidence_types`, and deterministic `guardrail_selected_agents` covering all four clinical specialties (`maternal_medicine`, `fetal_medicine`, `general_obstetrics`, `neonatology`).
+
+2. Calculate binary, multilabel and longitudinal text metrics from synthetic predictions without loading model weights:
 
 ```bash
 uv run --no-sync clinmaia text demo --out outputs/examples/demo_metrics.json
 ```
+
+- **Expected run time:** `< 5 seconds` on a normal desktop computer (~1.5 s measured on Linux CPU).
+- **Expected output:** JSON printed to stdout and written to `outputs/examples/demo_metrics.json` containing `"data_type": "synthetic_examples"`, binary metrics (`n=8`, `auroc=0.8125`, `auprc=0.8542`), multilabel `M5-05` (`macro_f1=0.8730`) and `M5-06` (`macro_f1=0.9167`) metrics, and longitudinal `continuous` timepoint summaries (`early` AUROC `0.8125` → `late` AUROC `1.0`).
+
+For the R clinician crossover study demo (`10–20 seconds` expected run time, generating 10 CSV tables, 1 Excel workbook, and 2 PDF figures verified by `check_demo.R`), see [Clinician crossover evaluation](#clinician-crossover-evaluation).
 
 All files under [examples/](examples/README.md) are synthetic, including [examples/mdt/demo_case.synthetic.json](examples/mdt/demo_case.synthetic.json), [examples/text/](examples/text/), [examples/inference_input.synthetic.json](examples/inference_input.synthetic.json) and [examples/output.synthetic.json](examples/output.synthetic.json).
 
