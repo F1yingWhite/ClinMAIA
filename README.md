@@ -214,6 +214,15 @@ Prepare the data and model weights for your task, then set their paths in the co
 
 Individual-level clinical data used in the study are not publicly available owing to patient confidentiality, institutional data-governance and ethical restrictions. De-identified data supporting the findings may be requested from the corresponding author (`luoq@zju.edu.cn`) with a brief research proposal, subject to institutional data-access committee review at the participating hospitals as described in the manuscript Data Availability statement. Model weights trained on restricted clinical records are not distributed in this repository.
 
+### Public datasets
+
+Representative public datasets corresponding to fetal ultrasound tasks in this study are openly accessible at their original repositories:
+
+| Paper task ID | Abbreviation | Task | Public dataset | Link |
+| --- | --- | --- | --- | --- |
+| M2-01 | FUS-L | Fetal ultrasound localisation and segmentation | Ultrasound Fetus Dataset | https://data.mendeley.com/datasets/yrzzw9m6kk/1 |
+| M2-02 | FUSP-C | Classification of fetal ultrasound planes | FETAL_PLANES_DB: Common maternal-fetal ultrasound images | https://zenodo.org/records/3904280 |
+
 ## Clinical disclaimer
 
 This repository is provided for academic research and reproducibility purposes only. ClinMAIA is not a cleared or approved medical device and must not be used directly for clinical diagnosis, prognosis or patient management without qualified clinical oversight and appropriate regulatory approval.

@@ -212,6 +212,15 @@ uv run --no-sync clinmaia eval.general-obstetrics \
 
 本研究所用个体级临床数据涉及患者隐私、机构数据治理与伦理限制，不予公开。去标识化数据可按论文“数据可用性（Data Availability）”说明，向通讯作者（`luoq@zju.edu.cn`）提交简要研究计划申请，经参与医院数据访问委员会审核后按规范获取。基于受限临床数据训练的模型权重不随本仓库发布。
 
+### 公开数据集
+
+与本研究胎儿超声任务对应的代表性公开数据集可直接从原始平台获取：
+
+| 论文任务编号 | 缩写 | 任务 | 公开数据集 | 链接 |
+| --- | --- | --- | --- | --- |
+| M2-01 | FUS-L | 胎儿超声定位与分割 | Ultrasound Fetus Dataset | https://data.mendeley.com/datasets/yrzzw9m6kk/1 |
+| M2-02 | FUSP-C | 胎儿超声切面分类 | FETAL_PLANES_DB: Common maternal-fetal ultrasound images | https://zenodo.org/records/3904280 |
+
 ## 临床免责声明
 
 本仓库仅用于学术研究与方法复现。ClinMAIA 并非获批临床医疗器械，未经具备资质的临床医生审核及相应监管审批，不得直接用于临床诊断、预后判断或患者诊疗决策。
