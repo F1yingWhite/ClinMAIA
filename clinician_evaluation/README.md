@@ -33,7 +33,7 @@ clinician_evaluation/
 │   ├── analysis.md               Statistical methods and diagnostics
 │   └── analysis_map.tsv          Script, dimensions and output per display
 ├── CITATION.bib                  Manuscript and software references
-└── LICENSE                       Apache License 2.0
+└── LICENSE                       CC BY-NC 4.0 (Non-Commercial)
 ```
 
 ## 1. Software environment setup
@@ -147,7 +147,7 @@ The [generator](scripts/generate_demo.R) creates fictitious observations. The es
 
 ### Licence
 
-The code in this module follows the [Apache License 2.0](LICENSE) of the [parent repository](https://github.com/F1yingWhite/ClinMAIA/blob/main/LICENSE). The software licence grants no access to clinical records or permission to redistribute them.
+The code in this module follows the [CC BY-NC 4.0](LICENSE) non-commercial license of the [parent repository](https://github.com/F1yingWhite/ClinMAIA/blob/main/LICENSE). Commercial use is prohibited without prior written permission, and the software licence grants no access to clinical records or permission to redistribute them.
 
 ### Citation
 

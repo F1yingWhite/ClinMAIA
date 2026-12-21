@@ -229,4 +229,4 @@ This repository is provided for academic research and reproducibility purposes o
 
 ## License
 
-This project is released under the Apache License 2.0; see [LICENSE](LICENSE). Bundled third-party `uni2ts` components retain their original Apache License 2.0 notices in [third_party/uni2ts/LICENSE.txt](third_party/uni2ts/LICENSE.txt).
+This project is released under the **Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)** license for non-commercial academic and research use; see [LICENSE](LICENSE). Commercial use is not permitted without prior written permission from the corresponding author. Bundled third-party `uni2ts` components retain their original Apache License 2.0 notices in [third_party/uni2ts/LICENSE.txt](third_party/uni2ts/LICENSE.txt).

@@ -227,4 +227,4 @@ uv run --no-sync clinmaia eval.general-obstetrics \
 
 ## 许可证
 
-本项目采用 Apache License 2.0 开源协议，详见 [LICENSE](LICENSE)。仓库内精简集成的 `uni2ts` 第三方源码保留原始 Apache License 2.0 声明，详见 [third_party/uni2ts/LICENSE.txt](third_party/uni2ts/LICENSE.txt)。
+本项目采用 **知识共享署名-非商业性使用 4.0 国际许可协议（CC BY-NC 4.0）** 发布，仅限非商业性学术与科研用途，详见 [LICENSE](LICENSE)。未经通讯作者书面授权，禁止用于任何商业用途。仓库内精简集成的 `uni2ts` 第三方源码保留原始 Apache License 2.0 声明，详见 [third_party/uni2ts/LICENSE.txt](third_party/uni2ts/LICENSE.txt)。
